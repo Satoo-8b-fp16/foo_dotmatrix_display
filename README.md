@@ -1,1 +1,49 @@
 # foo_dotmatrix_display
+
+A native foobar2000 Default UI (DUI) panel that displays the currently playing track as an LED dot-matrix message.
+
+## Current target
+
+- foobar2000 **2.24.1 x86 (32-bit)**
+- Windows
+- Default User Interface (DUI)
+- Visual Studio 2022, Win32 configuration
+
+## First milestone
+
+The initial implementation provides:
+
+- Current-track metadata through foobar2000 title formatting: `%artist% - %title%`
+- A real dot grid rendered by sampling a text mask, rather than a text effect
+- Horizontal scrolling for text wider than the panel
+- A right-click **Force scrolling** toggle, stored in the UI element configuration
+- Colors inherited from the foobar2000 DUI theme
+
+The configurable font, title-formatting expression, dot dimensions and spacing, color overrides, scroll speed, and bloom/glow are planned follow-up work.
+
+## SDK setup
+
+1. Download the official foobar2000 SDK archive. The recommended baseline for this target is **2024-12-03**.
+2. Extract the SDK so the following paths exist:
+
+   `lib\foobar2000_sdk\foobar2000\SDK\foobar2000_SDK.vcxproj`
+
+   `lib\foobar2000_sdk\foobar2000\helpers\foobar2000_sdk_helpers.vcxproj`
+
+   `lib\foobar2000_sdk\pfc\pfc.vcxproj`
+
+3. Open `foo_dotmatrix_display.sln` in Visual Studio 2022.
+4. Select **Release** and **Win32**.
+5. Build the solution. The component DLL is written to `out\Release\foo_dotmatrix_display.dll`.
+
+The SDK is not committed to this repository. The placeholder file in `lib\foobar2000_sdk` documents where it belongs.
+
+## Installing
+
+Copy `foo_dotmatrix_display.dll` into foobar2000's 32-bit components directory, or use **Preferences → Components → Install...** after packaging it as a `.fb2k-component`.
+
+To add the panel, enter DUI layout editing mode and add **LED Dot Matrix Display** from the available UI elements.
+
+## Notes
+
+This source has been authored for the x86 target but has not yet been compiled with MSVC or tested inside foobar2000. The first test should be a Release/Win32 build against the recommended SDK; report any compiler errors and we can correct them against your installed SDK.

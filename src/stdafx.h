@@ -1,0 +1,10 @@
+#pragma once
+
+#include <helpers/foobar2000+atl.h>
+#include <helpers/atl-misc.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <vector>
