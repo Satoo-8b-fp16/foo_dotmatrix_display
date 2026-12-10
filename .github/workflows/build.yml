@@ -145,7 +145,7 @@ jobs:
           # ATL and WTL headers are not both exposed through MSVC's default
           # include search path on the hosted runner.
           $env:INCLUDE = "$env:WTL_INCLUDE;$env:ATL_INCLUDE;$env:INCLUDE"
-          $env:CL = "/I`"$env:WTL_INCLUDE`" /I`"$env:ATL_INCLUDE`" $env:CL"
+          $env:CL = "/Zc:twoPhase- /I`"$env:WTL_INCLUDE`" /I`"$env:ATL_INCLUDE`" $env:CL"
 
           msbuild .\foo_dotmatrix_display.sln /m /v:minimal /p:Configuration=Release /p:Platform=Win32
           if ($LASTEXITCODE -ne 0) {
