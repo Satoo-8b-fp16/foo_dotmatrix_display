@@ -15,7 +15,7 @@ public:
     );
 
     dotmatrix_panel(ui_element_config::ptr config, ui_element_instance_callback::ptr callback);
-    ~dotmatrix_panel() override = default;
+    ~dotmatrix_panel() = default;
 
     void initialize_window(HWND parent);
     HWND get_wnd() override;
