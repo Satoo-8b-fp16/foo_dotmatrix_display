@@ -55,6 +55,14 @@ HWND dotmatrix_panel::get_wnd()
     return m_hWnd;
 }
 
+ui_element_min_max_info dotmatrix_panel::get_min_max_info()
+{
+    ui_element_min_max_info info;
+    info.m_min_height = 10;
+    info.m_max_height = 60;
+    return info;
+}
+
 GUID dotmatrix_panel::g_get_guid()
 {
     return guid_dotmatrix_display;
