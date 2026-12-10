@@ -144,7 +144,7 @@ void dotmatrix_panel::RefreshFromTrack(metadb_handle_ptr track)
         return;
     }
 
-    const auto wide = pfc::wideFromUTF8(formatted);
+    const auto wide = pfc::wideFromUTF8(formatted.get_ptr());
     SetDisplayText(wide.c_str());
 }
 
