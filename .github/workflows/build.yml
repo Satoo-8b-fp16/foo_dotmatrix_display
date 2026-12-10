@@ -58,22 +58,30 @@ jobs:
           Write-Host "Using ATL headers from: $atlInclude"
           "ATL_INCLUDE=$atlInclude" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Download WTL headers
+      - name: Download and verify WTL 10.1.0
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
 
-          # The foobar2000 SDK helper project includes WTL headers such as atlapp.h.
-          $wtlArchive = Join-Path $env:RUNNER_TEMP "wtl-main.zip"
+          # NuGet's WTL 10.1.0 package is based on the official WTL 10.01 release.
+          # Use the package's published SHA-512 sidecar instead of a SourceForge mirror.
+          $wtlVersion = "10.1.0"
+          $wtlArchive = Join-Path $env:RUNNER_TEMP "wtl.$wtlVersion.nupkg"
           $wtlExtract = Join-Path $env:RUNNER_TEMP "wtl"
-          $wtlUrl = "https://netactuate.dl.sourceforge.net/project/wtl/WTL%2010/WTL%2010.01%20Release/WTL10_01_Release.zip"
-          $expectedWtlSha256 = "1a62ea728d088c7c5c7cfc76db445e5c9f04923f92cadcf27b5d7678d85826a2"
+          $wtlUrl = "https://api.nuget.org/v3-flatcontainer/wtl/$wtlVersion/wtl.$wtlVersion.nupkg"
 
           Invoke-WebRequest -Uri $wtlUrl -OutFile $wtlArchive
-          $actualWtlSha256 = (Get-FileHash -Path $wtlArchive -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actualWtlSha256 -ne $expectedWtlSha256) {
-            throw "WTL checksum mismatch. Expected $expectedWtlSha256, got $actualWtlSha256"
+          $expectedWtlSha512 = (Invoke-WebRequest -Uri "$wtlUrl.sha512").Content.Trim()
+          $actualWtlSha512 = [Convert]::ToBase64String(
+            [System.Security.Cryptography.SHA512]::Create().ComputeHash(
+              [System.IO.File]::ReadAllBytes($wtlArchive)
+            )
+          )
+
+          if ($actualWtlSha512 -ne $expectedWtlSha512) {
+            throw "WTL NuGet package SHA-512 mismatch. Expected $expectedWtlSha512, got $actualWtlSha512"
           }
+
           if (Test-Path $wtlExtract) {
             Remove-Item $wtlExtract -Recurse -Force
           }
@@ -82,11 +90,11 @@ jobs:
           $atlApp = Get-ChildItem -Path $wtlExtract -Filter "atlapp.h" -Recurse |
             Select-Object -First 1
           if (-not $atlApp) {
-            throw "WTL archive did not contain atlapp.h."
+            throw "WTL 10.1.0 package did not contain atlapp.h."
           }
 
           $wtlInclude = $atlApp.Directory.FullName
-          Write-Host "Using WTL headers from: $wtlInclude"
+          Write-Host "Using verified WTL 10.1.0 headers from: $wtlInclude"
           "WTL_INCLUDE=$wtlInclude" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Download and verify foobar2000 SDK
