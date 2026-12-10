@@ -19,6 +19,7 @@ public:
 
     void initialize_window(HWND parent);
     HWND get_wnd() override;
+    ui_element_min_max_info get_min_max_info() override;
 
     void set_configuration(ui_element_config::ptr config) override;
     ui_element_config::ptr get_configuration() override;
