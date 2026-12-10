@@ -107,6 +107,15 @@ jobs:
       - name: Build component
         shell: pwsh
         run: |
+          if (-not $env:ATL_INCLUDE) {
+            throw "ATL_INCLUDE was not set by the Visual Studio setup step."
+          }
+
+          # ATL headers are present on the hosted image but may be missing
+          # from MSVC's default include search path.
+          $env:INCLUDE = "$env:ATL_INCLUDE;$env:INCLUDE"
+          $env:CL = "/I`"$env:ATL_INCLUDE`" $env:CL"
+
           msbuild .\foo_dotmatrix_display.sln /m /v:minimal /p:Configuration=Release /p:Platform=Win32
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
