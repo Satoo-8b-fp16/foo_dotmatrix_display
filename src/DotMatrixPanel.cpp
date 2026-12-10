@@ -152,8 +152,8 @@ void dotmatrix_panel::RefreshFromTrack(metadb_handle_ptr track)
         return;
     }
 
-    const auto wide = pfc::wideFromUTF8(formatted.get_ptr());
-    SetDisplayText(wide.c_str());
+    const pfc::stringcvt::string_wide_from_utf8 wide(formatted.get_ptr());
+    SetDisplayText(wide.get_ptr());
 }
 
 void dotmatrix_panel::SetDisplayText(const wchar_t* text)
@@ -297,9 +297,10 @@ void dotmatrix_panel::OnPaint(CDCHandle)
         &textSize
     );
 
+    const int measuredTextWidth = static_cast<int>(textSize.cx);
     const int bitmapWidth = std::max(
         1,
-        std::min(kMaximumRenderWidth, textSize.cx + 4)
+        std::min(kMaximumRenderWidth, measuredTextWidth + 4)
     );
     const int bitmapHeight = std::max(1, fontHeight + 4);
 
@@ -345,7 +346,7 @@ void dotmatrix_panel::OnPaint(CDCHandle)
     );
 
     const auto* pixels = static_cast<const unsigned char*>(pixelData);
-    const int textWidth = std::min(bitmapWidth, textSize.cx + 2);
+    const int textWidth = std::min(bitmapWidth, measuredTextWidth + 2);
     m_lastTextWidth = textWidth;
 
     const int scroll = (m_forceScroll || textWidth > width) ? m_scrollOffset : 0;
