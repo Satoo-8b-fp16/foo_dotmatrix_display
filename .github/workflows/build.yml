@@ -58,6 +58,32 @@ jobs:
           Write-Host "Using ATL headers from: $atlInclude"
           "ATL_INCLUDE=$atlInclude" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
+      - name: Download WTL headers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          # The foobar2000 SDK helper project includes WTL headers such as atlapp.h.
+          $wtlArchive = Join-Path $env:RUNNER_TEMP "wtl-main.zip"
+          $wtlExtract = Join-Path $env:RUNNER_TEMP "wtl"
+          $wtlUrl = "https://github.com/Win32-WTL/WTL/archive/refs/heads/main.zip"
+
+          Invoke-WebRequest -Uri $wtlUrl -OutFile $wtlArchive
+          if (Test-Path $wtlExtract) {
+            Remove-Item $wtlExtract -Recurse -Force
+          }
+          Expand-Archive -Path $wtlArchive -DestinationPath $wtlExtract -Force
+
+          $atlApp = Get-ChildItem -Path $wtlExtract -Filter "atlapp.h" -Recurse |
+            Select-Object -First 1
+          if (-not $atlApp) {
+            throw "WTL archive did not contain atlapp.h."
+          }
+
+          $wtlInclude = $atlApp.Directory.FullName
+          Write-Host "Using WTL headers from: $wtlInclude"
+          "WTL_INCLUDE=$wtlInclude" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Download and verify foobar2000 SDK
         shell: pwsh
         run: |
@@ -112,11 +138,14 @@ jobs:
           if (-not $env:ATL_INCLUDE) {
             throw "ATL_INCLUDE was not set by the Visual Studio setup step."
           }
+          if (-not $env:WTL_INCLUDE) {
+            throw "WTL_INCLUDE was not set by the WTL setup step."
+          }
 
-          # ATL headers are present on the hosted image but may be missing
-          # from MSVC's default include search path.
-          $env:INCLUDE = "$env:ATL_INCLUDE;$env:INCLUDE"
-          $env:CL = "/I`"$env:ATL_INCLUDE`" $env:CL"
+          # ATL and WTL headers are not both exposed through MSVC's default
+          # include search path on the hosted runner.
+          $env:INCLUDE = "$env:WTL_INCLUDE;$env:ATL_INCLUDE;$env:INCLUDE"
+          $env:CL = "/I`"$env:WTL_INCLUDE`" /I`"$env:ATL_INCLUDE`" $env:CL"
 
           msbuild .\foo_dotmatrix_display.sln /m /v:minimal /p:Configuration=Release /p:Platform=Win32
           if ($LASTEXITCODE -ne 0) {
