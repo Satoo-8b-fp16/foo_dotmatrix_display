@@ -23,7 +23,7 @@ The configurable font, title-formatting expression, dot dimensions and spacing, 
 
 ## SDK setup
 
-1. Download the official foobar2000 SDK archive. The recommended baseline for this target is **2024-12-03**.
+1. Download the official foobar2000 SDK archive. The recommended baseline for this target is **2025-03-07**.
 2. Extract the SDK so the following paths exist:
 
    `lib\foobar2000_sdk\foobar2000\SDK\foobar2000_SDK.vcxproj`
