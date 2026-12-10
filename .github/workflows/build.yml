@@ -66,9 +66,14 @@ jobs:
           # The foobar2000 SDK helper project includes WTL headers such as atlapp.h.
           $wtlArchive = Join-Path $env:RUNNER_TEMP "wtl-main.zip"
           $wtlExtract = Join-Path $env:RUNNER_TEMP "wtl"
-          $wtlUrl = "https://github.com/Win32-WTL/WTL/archive/refs/heads/main.zip"
+          $wtlUrl = "https://downloads.sourceforge.net/project/wtl/WTL%2010/WTL%2010.01%20Release/WTL10_01_Release.zip"
+          $expectedWtlSha256 = "1a62ea728d088c7c5c7cfc76db445e5c9f04923f92cadcf27b5d7678d85826a2"
 
           Invoke-WebRequest -Uri $wtlUrl -OutFile $wtlArchive
+          $actualWtlSha256 = (Get-FileHash -Path $wtlArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualWtlSha256 -ne $expectedWtlSha256) {
+            throw "WTL checksum mismatch. Expected $expectedWtlSha256, got $actualWtlSha256"
+          }
           if (Test-Path $wtlExtract) {
             Remove-Item $wtlExtract -Recurse -Force
           }
@@ -145,7 +150,7 @@ jobs:
           # ATL and WTL headers are not both exposed through MSVC's default
           # include search path on the hosted runner.
           $env:INCLUDE = "$env:WTL_INCLUDE;$env:ATL_INCLUDE;$env:INCLUDE"
-          $env:CL = "/Zc:twoPhase- /I`"$env:WTL_INCLUDE`" /I`"$env:ATL_INCLUDE`" $env:CL"
+          $env:CL = "/I`"$env:WTL_INCLUDE`" /I`"$env:ATL_INCLUDE`" $env:CL"
 
           msbuild .\foo_dotmatrix_display.sln /m /v:minimal /p:Configuration=Release /p:Platform=Win32
           if ($LASTEXITCODE -ne 0) {
