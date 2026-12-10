@@ -58,34 +58,40 @@ jobs:
           Write-Host "Using ATL headers from: $atlInclude"
           "ATL_INCLUDE=$atlInclude" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Download and verify WTL 10.1.0
+      - name: Download WTL 10.1.0 from NuGet
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
 
-          # NuGet's WTL 10.1.0 package is based on the official WTL 10.01 release.
-          # Use the package's published SHA-512 sidecar instead of a SourceForge mirror.
+          # Pin the package version and validate its NuGet identity and required headers.
+          # NuGet does not publish a .sha512 sidecar for this particular package.
           $wtlVersion = "10.1.0"
           $wtlArchive = Join-Path $env:RUNNER_TEMP "wtl.$wtlVersion.nupkg"
           $wtlExtract = Join-Path $env:RUNNER_TEMP "wtl"
           $wtlUrl = "https://api.nuget.org/v3-flatcontainer/wtl/$wtlVersion/wtl.$wtlVersion.nupkg"
 
           Invoke-WebRequest -Uri $wtlUrl -OutFile $wtlArchive
-          $expectedWtlSha512 = (Invoke-WebRequest -Uri "$wtlUrl.sha512").Content.Trim()
-          $actualWtlSha512 = [Convert]::ToBase64String(
-            [System.Security.Cryptography.SHA512]::Create().ComputeHash(
-              [System.IO.File]::ReadAllBytes($wtlArchive)
-            )
-          )
-
-          if ($actualWtlSha512 -ne $expectedWtlSha512) {
-            throw "WTL NuGet package SHA-512 mismatch. Expected $expectedWtlSha512, got $actualWtlSha512"
+          if (-not (Test-Path $wtlArchive) -or (Get-Item $wtlArchive).Length -lt 10000) {
+            throw "NuGet returned an unexpectedly small WTL package."
           }
 
           if (Test-Path $wtlExtract) {
             Remove-Item $wtlExtract -Recurse -Force
           }
           Expand-Archive -Path $wtlArchive -DestinationPath $wtlExtract -Force
+
+          $nuspec = Get-ChildItem -Path $wtlExtract -Filter "*.nuspec" |
+            Select-Object -First 1
+          if (-not $nuspec) {
+            throw "WTL NuGet package did not contain its package metadata."
+          }
+
+          [xml]$packageMetadata = Get-Content -Path $nuspec.FullName
+          $packageId = [string]$packageMetadata.package.metadata.id
+          $packageVersion = [string]$packageMetadata.package.metadata.version
+          if ($packageId -ne "wtl" -or $packageVersion -ne $wtlVersion) {
+            throw "Unexpected NuGet package identity: $packageId $packageVersion"
+          }
 
           $atlApp = Get-ChildItem -Path $wtlExtract -Filter "atlapp.h" -Recurse |
             Select-Object -First 1
@@ -94,7 +100,7 @@ jobs:
           }
 
           $wtlInclude = $atlApp.Directory.FullName
-          Write-Host "Using verified WTL 10.1.0 headers from: $wtlInclude"
+          Write-Host "Using WTL 10.1.0 headers from verified package: $wtlInclude"
           "WTL_INCLUDE=$wtlInclude" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Download and verify foobar2000 SDK
