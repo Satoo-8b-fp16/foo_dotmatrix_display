@@ -97,9 +97,13 @@
       <Project>{71AD2674-065B-48F5-B8B0-E1F9D3892081}</Project>
       <SetConfiguration>Configuration=$(Configuration)</SetConfiguration>
       <SetPlatform>Platform=$(Platform)</SetPlatform>
+      <SetConfiguration>Configuration=$(Configuration)</SetConfiguration>
+      <SetPlatform>Platform=$(Platform)</SetPlatform>
     </ProjectReference>
     <ProjectReference Include="lib\foobar2000_sdk\foobar2000\helpers\foobar2000_sdk_helpers.vcxproj">
       <Project>{EE47764E-A202-4F85-A767-ABDAB4AFF35F}</Project>
+      <SetConfiguration>Configuration=$(Configuration)</SetConfiguration>
+      <SetPlatform>Platform=$(Platform)</SetPlatform>
       <SetConfiguration>Configuration=$(Configuration)</SetConfiguration>
       <SetPlatform>Platform=$(Platform)</SetPlatform>
     </ProjectReference>
@@ -107,9 +111,13 @@
       <Project>{E8091321-D79D-4575-86EF-064EA1A4A20D}</Project>
       <SetConfiguration>Configuration=$(Configuration)</SetConfiguration>
       <SetPlatform>Platform=$(Platform)</SetPlatform>
+      <SetConfiguration>Configuration=$(Configuration)</SetConfiguration>
+      <SetPlatform>Platform=$(Platform)</SetPlatform>
     </ProjectReference>
     <ProjectReference Include="lib\foobar2000_sdk\pfc\pfc.vcxproj">
       <Project>{EBFFFB4E-261D-44D3-B89C-957B31A0BF9C}</Project>
+      <SetConfiguration>Configuration=$(Configuration)</SetConfiguration>
+      <SetPlatform>Platform=$(Platform)</SetPlatform>
       <SetConfiguration>Configuration=$(Configuration)</SetConfiguration>
       <SetPlatform>Platform=$(Platform)</SetPlatform>
     </ProjectReference>
