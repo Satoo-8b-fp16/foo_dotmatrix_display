@@ -1,5 +1,9 @@
 #pragma once
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
 #include <helpers/foobar2000+atl.h>
 #include <helpers/atl-misc.h>
 
