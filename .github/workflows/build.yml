@@ -30,6 +30,32 @@ jobs:
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v2
 
+      - name: Locate Visual Studio ATL headers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $vsPath = (& vswhere.exe -latest -products * -requires Microsoft.Component.MSBuild -property installationPath).Trim()
+          $msvcTools = Join-Path $vsPath "VC/Tools/MSVC"
+
+          $atlInclude = Get-ChildItem -Path $msvcTools -Directory |
+            Sort-Object Name -Descending |
+            ForEach-Object {
+              $candidate = Join-Path $_.FullName "atlmfc/include/atlbase.h"
+              if (Test-Path $candidate) {
+                Split-Path -Parent $candidate
+              }
+            } |
+            Where-Object { $_ } |
+            Select-Object -First 1
+
+          if (-not $atlInclude) {
+            throw "ATL headers (atlmfc/include/atlbase.h) were not found in the Visual Studio installation."
+          }
+
+          Write-Host "Using ATL headers from: $atlInclude"
+          "ATL_INCLUDE=$atlInclude" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Download and verify foobar2000 SDK
         shell: pwsh
         run: |
