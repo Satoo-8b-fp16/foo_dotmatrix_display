@@ -47,3 +47,17 @@ To add the panel, enter DUI layout editing mode and add **LED Dot Matrix Display
 ## Notes
 
 This source has been authored for the x86 target but has not yet been compiled with MSVC or tested inside foobar2000. The first test should be a Release/Win32 build against the recommended SDK; report any compiler errors and we can correct them against your installed SDK.
+
+
+## GitHub Actions build
+
+The workflow at `.github/workflows/build.yml` builds the **Release | Win32** component on a Windows Server 2022 GitHub-hosted runner.
+
+It downloads the official foobar2000 SDK **2025-03-07**, verifies its SHA-256 checksum, builds the Visual Studio solution, and packages the output.
+
+The workflow runs on pushes, pull requests targeting `main`, and manual dispatches. When it succeeds, open the run under the repository's **Actions** tab and download the `foo_dotmatrix_display-win32` artifact. It contains:
+
+- `foo_dotmatrix_display.fb2k-component` — install this in foobar2000.
+- `foo_dotmatrix_display.dll` — the unpackaged component DLL.
+
+The SDK is downloaded during the workflow and is not committed to this repository.

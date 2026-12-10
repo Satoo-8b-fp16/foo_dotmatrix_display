@@ -1,0 +1,121 @@
+name: Build foobar2000 component
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-win32:
+    name: Build Release | Win32
+    runs-on: windows-2022
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Download and verify foobar2000 SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $sdkVersion = "2025-03-07"
+          $sdkUrl = "https://www.foobar2000.org/downloads/SDK-$sdkVersion.7z"
+          $sdkArchive = Join-Path $env:RUNNER_TEMP "foobar2000-sdk-$sdkVersion.7z"
+          $sdkDirectory = Join-Path $env:GITHUB_WORKSPACE "lib/foobar2000_sdk"
+          $expectedSha256 = "ccda3c5840e66e0e28a7e4fe36407c4e78581aa30c40c362a188fcbaae799a3e"
+
+          Write-Host "Downloading SDK $sdkVersion..."
+          Invoke-WebRequest -Uri $sdkUrl -OutFile $sdkArchive
+
+          $actualSha256 = (Get-FileHash -Path $sdkArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "SDK checksum mismatch. Expected $expectedSha256, got $actualSha256"
+          }
+
+          $sevenZipCommand = Get-Command "7z.exe" -ErrorAction SilentlyContinue
+          if ($null -ne $sevenZipCommand) {
+            $sevenZip = $sevenZipCommand.Source
+          } else {
+            $sevenZip = @(
+              "$env:ProgramFiles\7-Zip\7z.exe",
+              "${env:ProgramFiles(x86)}\7-Zip\7z.exe"
+            ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+
+          if (-not $sevenZip) {
+            throw "7-Zip was not found on the Windows runner."
+          }
+
+          if (Test-Path $sdkDirectory) {
+            Remove-Item $sdkDirectory -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $sdkDirectory -Force | Out-Null
+
+          & $sevenZip x $sdkArchive "-o$sdkDirectory" -y
+          if ($LASTEXITCODE -ne 0) {
+            throw "7-Zip failed with exit code $LASTEXITCODE"
+          }
+
+          $requiredProject = Join-Path $sdkDirectory "foobar2000/SDK/foobar2000_SDK.vcxproj"
+          if (-not (Test-Path $requiredProject)) {
+            throw "SDK extraction did not produce the expected folder structure: $requiredProject"
+          }
+
+      - name: Build component
+        shell: pwsh
+        run: |
+          msbuild .\foo_dotmatrix_display.sln /m /v:minimal /p:Configuration=Release /p:Platform=Win32
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Package component
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $dll = Join-Path $env:GITHUB_WORKSPACE "out/Release/foo_dotmatrix_display.dll"
+          if (-not (Test-Path $dll)) {
+            Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE "out") -Recurse -ErrorAction SilentlyContinue
+            throw "Build completed without producing foo_dotmatrix_display.dll"
+          }
+
+          $staging = Join-Path $env:GITHUB_WORKSPACE "package"
+          New-Item -ItemType Directory -Path $staging -Force | Out-Null
+          Copy-Item $dll -Destination $staging -Force
+
+          $componentPackage = Join-Path $staging "foo_dotmatrix_display.fb2k-component"
+          Compress-Archive -LiteralPath $dll -DestinationPath $componentPackage -CompressionLevel Optimal -Force
+
+          if (-not (Test-Path $componentPackage)) {
+            throw "Component package was not created."
+          }
+
+          Write-Host "Created $componentPackage"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: foo_dotmatrix_display-win32
+          path: |
+            package/foo_dotmatrix_display.fb2k-component
+            package/foo_dotmatrix_display.dll
+          if-no-files-found: error
+          compression-level: 0
