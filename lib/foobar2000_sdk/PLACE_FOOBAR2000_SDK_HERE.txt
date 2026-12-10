@@ -6,4 +6,4 @@ The project expects folders such as:
   foobar2000/shared
   pfc
 
-Recommended SDK baseline for foobar2000 v2.24.1 x86: 2024-12-03.
+Recommended SDK baseline for foobar2000 v2.24.1 x86: 2025-03-07.
