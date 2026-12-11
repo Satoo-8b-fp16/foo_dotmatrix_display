@@ -43,14 +43,11 @@ BEGIN
     LTEXT           "Dot shape:", IDC_STATIC, 12, 216, 50, 8
     COMBOBOX        IDC_SHAPE, 66, 214, 60, 40, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
-    GROUPBOX        "Panel size", IDC_STATIC, 172, 148, 158, 80
-    LTEXT           "Height in pixels (10-60):", IDC_STATIC, 178, 162, 90, 8
-    EDITTEXT        IDC_PANEL_H, 282, 160, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
-    LTEXT           "Width in pixels (0 = fill):", IDC_STATIC, 178, 178, 90, 8
-    EDITTEXT        IDC_PANEL_W, 282, 176, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
-    LTEXT           "Text alignment:", IDC_STATIC, 178, 194, 60, 8
-    COMBOBOX        IDC_ALIGN, 242, 192, 70, 40, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "The panel stays this size inside splitters. A width of 0 stretches it to the available space.", IDC_STATIC, 178, 208, 146, 18
+    GROUPBOX        "Orientation", IDC_STATIC, 172, 148, 158, 80
+    AUTOCHECKBOX    "Vertical (rotate image 90 degrees)", IDC_VERTICAL, 178, 164, 146, 12, WS_TABSTOP
+    LTEXT           "Text alignment:", IDC_STATIC, 178, 190, 60, 8
+    COMBOBOX        IDC_ALIGN, 242, 188, 70, 40, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "The complete display is rotated; text rendering is unchanged.", IDC_STATIC, 178, 208, 146, 18
 
     GROUPBOX        "Scrolling", IDC_STATIC, 6, 232, 160, 78
     LTEXT           "Speed (dots per second):", IDC_STATIC, 12, 246, 100, 8
