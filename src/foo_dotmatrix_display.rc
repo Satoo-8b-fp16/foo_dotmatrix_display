@@ -20,7 +20,7 @@ BEGIN
     LTEXT           "", IDC_FONT_NAME, 72, 89, 90, 8
     LTEXT           "Size in dots (0 = auto):", IDC_STATIC, 12, 108, 82, 8
     EDITTEXT        IDC_FONT_SIZE, 100, 106, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
-    AUTOCHECKBOX    "Smooth edges (dim dots)", IDC_SMOOTH, 12, 124, 120, 10, WS_TABSTOP
+    LTEXT           "Hard-edged pixel rendering; no antialiasing.", IDC_STATIC, 12, 124, 148, 10
 
     GROUPBOX        "Colors", IDC_STATIC, 172, 74, 158, 70
     AUTOCHECKBOX    "Use foobar2000 theme colors", IDC_USE_THEME, 178, 84, 140, 10, WS_TABSTOP
