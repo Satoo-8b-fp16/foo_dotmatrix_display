@@ -52,7 +52,6 @@ void CConfigDialog::LoadControls()
     SetDlgItemTextW(IDC_IDLE, Utf8ToWide(s.idleText).c_str());
 
     SetDlgItemInt(IDC_FONT_SIZE, static_cast<UINT>(s.fontSize), FALSE);
-    CheckDlgButton(IDC_SMOOTH, s.smooth ? BST_CHECKED : BST_UNCHECKED);
     UpdateFontLabel();
 
     CheckDlgButton(IDC_USE_THEME, s.useTheme ? BST_CHECKED : BST_UNCHECKED);
@@ -110,7 +109,6 @@ settings_t CConfigDialog::ReadControls()
     s.idleText = WideToUtf8(ReadText(IDC_IDLE));
 
     s.fontSize = ReadInt(IDC_FONT_SIZE, s.fontSize);
-    s.smooth = IsDlgButtonChecked(IDC_SMOOTH) == BST_CHECKED;
 
     s.useTheme = IsDlgButtonChecked(IDC_USE_THEME) == BST_CHECKED;
     s.showUnlit = IsDlgButtonChecked(IDC_SHOW_UNLIT) == BST_CHECKED;
