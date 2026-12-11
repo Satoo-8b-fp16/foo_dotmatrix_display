@@ -273,10 +273,12 @@ void DotRenderer::EnsureMask()
 
     for (int y = 0; y < rows; ++y) {
         for (int x = 0; x < adjustedColumns; ++x) {
-            const double sourceX = (x + 0.5) / horizontalScale - 0.5;
-            const int x0 = std::clamp(static_cast<int>(std::floor(sourceX)), 0, columns - 1);
+            const double sourceX = std::clamp(
+                (x + 0.5) / horizontalScale - 0.5, 0.0,
+                static_cast<double>(columns - 1));
+            const int x0 = static_cast<int>(std::floor(sourceX));
             const int x1 = std::min(x0 + 1, columns - 1);
-            const double fraction = std::clamp(sourceX - std::floor(sourceX), 0.0, 1.0);
+            const double fraction = sourceX - x0;
             const uint8_t a = originalMask[static_cast<size_t>(y) * columns + x0];
             const uint8_t b = originalMask[static_cast<size_t>(y) * columns + x1];
             m_mask[static_cast<size_t>(y) * adjustedColumns + x] =
