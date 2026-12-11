@@ -60,7 +60,8 @@ HWND dotmatrix_panel::get_wnd()
 ui_element_min_max_info dotmatrix_panel::get_min_max_info()
 {
     // Let the Default UI layout and splitter handles determine panel size.
-    return ui_element_min_max_info();
+    ui_element_min_max_info info;
+    return info;
 }
 
 GUID dotmatrix_panel::g_get_guid()
@@ -117,6 +118,13 @@ void dotmatrix_panel::ApplySettings(const settings_t& settings)
     m_renderer.SetSettings(m_settings);
 
     if (m_hWnd != nullptr) {
+        RECT client{};
+        GetClientRect(&client);
+        const int width = client.right - client.left;
+        const int height = client.bottom - client.top;
+        m_renderer.SetSize(m_settings.verticalMode ? height : width,
+            m_settings.verticalMode ? width : height);
+        m_lastOffset = -1;
         RefreshText(true);
     } else {
         m_text = BuildDisplayText();
