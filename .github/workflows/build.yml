@@ -160,6 +160,15 @@ jobs:
             }
           }
 
+      # TEMPORARY diagnostic: where does the SDK define WIN32_OP_FAIL?
+      - name: Inspect SDK for WIN32_OP_FAIL
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Get-ChildItem -Path lib\foobar2000_sdk -Recurse -Include *.h,*.cpp,*.vcxproj |
+            Select-String -Pattern "WIN32_OP_FAIL" |
+            ForEach-Object { "{0}:{1}: {2}" -f $_.Path.Replace($env:GITHUB_WORKSPACE, "."), $_.LineNumber, $_.Line.Trim() }
+
       - name: Build component
         shell: pwsh
         run: |
@@ -174,9 +183,19 @@ jobs:
           $env:CL = "/I`"$env:WTL_INCLUDE`" /I`"$env:ATL_INCLUDE`" $env:CL"
           if ($env:ATL_LIB) { $env:LIB = "$env:ATL_LIB;$env:LIB" }
 
-          msbuild .\foo_dotmatrix_display.sln `
+          # Build the project, not the .sln. When MSBuild builds a solution it drops
+          # Configuration/Platform for referenced projects that are not in that
+          # solution, so the SDK libraries (pfc, foobar2000_SDK, ...) came out as
+          # Debug and failed to link against this Release component. Building the
+          # .vcxproj directly lets Configuration=Release / Platform=Win32 flow into
+          # every referenced SDK project. SolutionDir is set by hand because the
+          # projects use it for their output folders (out\Release\ for the DLL).
+          $solutionDir = (Get-Location).Path.TrimEnd('\') + '\'
+
+          msbuild .\foo_dotmatrix_display.vcxproj `
             /m /nologo /v:minimal `
             /p:Configuration=Release /p:Platform=Win32 `
+            "/p:SolutionDir=$solutionDir" `
             /fl "/flp:logfile=msbuild.log;verbosity=normal"
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
