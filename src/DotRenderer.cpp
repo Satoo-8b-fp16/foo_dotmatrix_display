@@ -10,20 +10,6 @@ namespace {
         return value < 0 ? 0 : (value > 255 ? 255 : value);
     }
 
-#include "stdafx.h"
-#include "DotRenderer.h"
-
-#include <cstdlib>
-
-namespace {
-    // Upper bound for the width of the text mask, in dot columns.
-    constexpr int kMaxMaskColumns = 30000;
-
-    inline int ClampByte(int value)
-    {
-        return value < 0 ? 0 : (value > 255 ? 255 : value);
-    }
-
     // ---- Pixel font support ------------------------------------------------
     //
     // Bitmap-style fonts such as MS Gothic / MS Mincho ship hand-drawn bitmap
