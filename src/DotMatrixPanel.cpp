@@ -44,7 +44,10 @@ void dotmatrix_panel::initialize_window(HWND parent)
 
     RECT client{};
     GetClientRect(&client);
-    m_renderer.SetSize(client.right - client.left, client.bottom - client.top);
+    const int width = client.right - client.left;
+    const int height = client.bottom - client.top;
+    m_renderer.SetSize(m_settings.verticalMode ? height : width,
+        m_settings.verticalMode ? width : height);
 
     RefreshText(true);
 }
@@ -56,21 +59,8 @@ HWND dotmatrix_panel::get_wnd()
 
 ui_element_min_max_info dotmatrix_panel::get_min_max_info()
 {
-    ui_element_min_max_info info;
-
-    // The user picks the panel height (10..60 px) and, optionally, a fixed
-    // width. Width 0 lets the layout stretch the panel to any length.
-    info.m_min_height = m_settings.panelHeight;
-    info.m_max_height = m_settings.panelHeight;
-
-    if (m_settings.panelWidth > 0) {
-        info.m_min_width = m_settings.panelWidth;
-        info.m_max_width = m_settings.panelWidth;
-    } else {
-        info.m_min_width = 16;
-    }
-
-    return info;
+    // Let the Default UI layout and splitter handles determine panel size.
+    return ui_element_min_max_info();
 }
 
 GUID dotmatrix_panel::g_get_guid()
@@ -128,7 +118,6 @@ void dotmatrix_panel::ApplySettings(const settings_t& settings)
 
     if (m_hWnd != nullptr) {
         RefreshText(true);
-        m_callback->on_min_max_info_change();
     } else {
         m_text = BuildDisplayText();
         m_renderer.SetText(m_text);
@@ -280,7 +269,8 @@ BOOL dotmatrix_panel::OnEraseBackground(CDCHandle)
 
 void dotmatrix_panel::OnSize(UINT, CSize size)
 {
-    m_renderer.SetSize(size.cx, size.cy);
+    m_renderer.SetSize(m_settings.verticalMode ? size.cy : size.cx,
+        m_settings.verticalMode ? size.cx : size.cy);
     m_lastOffset = -1;
     UpdateAnimation();
     Invalidate(FALSE);
@@ -368,7 +358,8 @@ void dotmatrix_panel::OnPaint(CDCHandle)
     COLORREF background = 0;
     ResolveColors(dot, background);
 
-    m_renderer.SetSize(width, height);
+    m_renderer.SetSize(m_settings.verticalMode ? height : width,
+        m_settings.verticalMode ? width : height);
     m_renderer.SetColors(dot, background);
 
     const int period = m_renderer.ScrollPeriod(m_settings.forceScroll);
