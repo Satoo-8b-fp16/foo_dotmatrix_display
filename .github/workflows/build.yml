@@ -160,14 +160,14 @@ jobs:
             }
           }
 
-      # TEMPORARY diagnostic: where does the SDK define WIN32_OP_FAIL?
-      - name: Inspect SDK for WIN32_OP_FAIL
+      # TEMPORARY diagnostic: how are the SDK projects configured?
+      - name: Inspect SDK projects
         shell: pwsh
         continue-on-error: true
         run: |
-          Get-ChildItem -Path lib\foobar2000_sdk -Recurse -Include *.h,*.cpp,*.vcxproj |
-            Select-String -Pattern "WIN32_OP_FAIL" |
-            ForEach-Object { "{0}:{1}: {2}" -f $_.Path.Replace($env:GITHUB_WORKSPACE, "."), $_.LineNumber, $_.Line.Trim() }
+          Get-ChildItem -Path lib\foobar2000_sdk -Recurse -Filter *.vcxproj |
+            Select-String -Pattern "<ProjectGuid>|<PlatformToolset>|<WholeProgramOptimization>|<ConfigurationType>" |
+            ForEach-Object { "{0}:{1}" -f $_.Path.Replace($env:GITHUB_WORKSPACE, "."), $_.Line.Trim() }
 
       - name: Build component
         shell: pwsh
@@ -190,12 +190,16 @@ jobs:
           # .vcxproj directly lets Configuration=Release / Platform=Win32 flow into
           # every referenced SDK project. SolutionDir is set by hand because the
           # projects use it for their output folders (out\Release\ for the DLL).
+          # WholeProgramOptimization is switched off for the component and the SDK
+          # libraries alike: mixing /GL objects from different compiler builds fails
+          # with C1047 at link time.
           $solutionDir = (Get-Location).Path.TrimEnd('\') + '\'
 
           msbuild .\foo_dotmatrix_display.vcxproj `
             /m /nologo /v:minimal `
             /p:Configuration=Release /p:Platform=Win32 `
             "/p:SolutionDir=$solutionDir" `
+            /p:WholeProgramOptimization=false `
             /fl "/flp:logfile=msbuild.log;verbosity=normal"
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
