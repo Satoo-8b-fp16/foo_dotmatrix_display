@@ -101,7 +101,7 @@ std::wstring CConfigDialog::ReadText(int controlId) const
     return text;
 }
 
-settings_t CConfigDialog::ReadControls() const
+settings_t CConfigDialog::ReadControls()
 {
     // Start from the current values so anything chosen through a sub-dialog
     // (font, colors) is kept, then overlay what the edit controls hold.

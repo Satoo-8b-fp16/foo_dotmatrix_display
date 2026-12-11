@@ -37,7 +37,7 @@ private:
     void OnThemeToggled(UINT code, int id, CWindow control);
 
     void LoadControls();
-    settings_t ReadControls() const;
+    settings_t ReadControls();
     void UpdateFontLabel();
     void UpdateEnabledState();
 
