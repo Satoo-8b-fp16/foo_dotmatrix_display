@@ -7,7 +7,6 @@
 #define IDC_FONT_BTN            1003
 #define IDC_FONT_NAME           1004
 #define IDC_FONT_SIZE           1005
-#define IDC_SMOOTH              1006
 #define IDC_USE_THEME           1007
 #define IDC_COLOR_DOT           1008
 #define IDC_COLOR_BG            1009
