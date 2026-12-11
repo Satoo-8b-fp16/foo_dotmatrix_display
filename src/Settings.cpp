@@ -32,7 +32,7 @@ std::string WideToUtf8(const std::wstring& text)
 }
 
 namespace {
-    constexpr uint32_t kSettingsVersion = 2;
+    constexpr uint32_t kSettingsVersion = 3;
 
     // Little-endian byte writer for the persisted blob.
     struct ByteWriter {
@@ -112,8 +112,6 @@ void settings_t::Sanitize()
     gapY = std::clamp(gapY, 0, 16);
     dotShape = std::clamp(dotShape, 0, 1);
 
-    panelHeight = std::clamp(panelHeight, 10, 60);
-    if (panelWidth != 0) panelWidth = std::clamp(panelWidth, 16, 8192);
     alignment = std::clamp(alignment, 0, 2);
 
     scrollSpeed = std::clamp(scrollSpeed, 1, 400);
@@ -150,9 +148,8 @@ std::vector<uint8_t> settings_t::Serialize() const
     w.I32(gapY);
     w.I32(dotShape);
 
-    w.I32(panelHeight);
-    w.I32(panelWidth);
     w.I32(alignment);
+    w.Bool(verticalMode);
 
     w.I32(scrollSpeed);
     w.I32(scrollPauseMs);
@@ -185,7 +182,7 @@ bool settings_t::Deserialize(const void* data, size_t size, settings_t& out)
         return true;
     }
 
-    if (version != kSettingsVersion) return false;
+    if (version != 2 && version != kSettingsVersion) return false;
 
     s.titleFormat = r.Str();
     s.idleText = r.Str();
@@ -208,9 +205,13 @@ bool settings_t::Deserialize(const void* data, size_t size, settings_t& out)
     s.gapY = r.I32();
     s.dotShape = r.I32();
 
-    s.panelHeight = r.I32();
-    s.panelWidth = r.I32();
+    if (version == 2) {
+        // Discard the old fixed panel dimensions; DUI layout now controls size.
+        (void)r.I32();
+        (void)r.I32();
+    }
     s.alignment = r.I32();
+    if (version >= 3) s.verticalMode = r.Bool();
 
     s.scrollSpeed = r.I32();
     s.scrollPauseMs = r.I32();
