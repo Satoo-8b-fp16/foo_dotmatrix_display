@@ -534,5 +534,43 @@ void DotRenderer::Render(HDC target, int scrollOffset, int scrollPeriod)
     if (bloom) ApplyBloom();
 
     GdiFlush();
-    BitBlt(target, 0, 0, m_width, m_height, m_dc, 0, 0, SRCCOPY);
+
+    if (!m_settings.verticalMode) {
+        BitBlt(target, 0, 0, m_width, m_height, m_dc, 0, 0, SRCCOPY);
+        return;
+    }
+
+    // The renderer works in its normal landscape coordinate system. Rotate
+    // the completed frame clockwise only at presentation time. Because the
+    // panel supplies swapped dimensions in vertical mode, the logical X axis
+    // becomes the physical top-to-bottom scrolling axis.
+    const int outputWidth = m_height;
+    const int outputHeight = m_width;
+    std::vector<uint8_t> rotated(
+        static_cast<size_t>(outputWidth) * outputHeight * 4);
+
+    for (int y = 0; y < m_height; ++y) {
+        for (int x = 0; x < m_width; ++x) {
+            const int outputX = m_height - 1 - y;
+            const int outputY = x;
+            const uint8_t* source = m_bits +
+                (static_cast<size_t>(y) * m_width + x) * 4;
+            uint8_t* destination = rotated.data() +
+                (static_cast<size_t>(outputY) * outputWidth + outputX) * 4;
+            std::memcpy(destination, source, 4);
+        }
+    }
+
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = outputWidth;
+    info.bmiHeader.biHeight = -outputHeight;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+
+    StretchDIBits(
+        target, 0, 0, outputWidth, outputHeight,
+        0, 0, outputWidth, outputHeight,
+        rotated.data(), &info, DIB_RGB_COLORS, SRCCOPY);
 }
