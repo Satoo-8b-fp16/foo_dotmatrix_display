@@ -123,6 +123,41 @@ namespace {
         return best;
     }
 
+    // Slant used for synthetic italics: about 12 degrees (tan ~ 0.22).
+    // Returns how many dots a row `rowsAboveBaseline` above the baseline moves
+    // to the right (negative below the baseline, so descenders lean left).
+    int ItalicShift(int rowsAboveBaseline)
+    {
+        const int scaled = rowsAboveBaseline * 2;
+        return scaled >= 0 ? (scaled + 4) / 9 : -((-scaled + 4) / 9);
+    }
+
+    // Synthetic styles for pixel fonts that lack real bold/italic faces. They
+    // work on the binary mask in whole dots, so glyphs stay hard-edged.
+    // Italic shears every row by a whole number of dots; bold ORs each row
+    // with a copy shifted one dot to the right.
+    void ApplySyntheticStyle(
+        std::vector<uint8_t>& mask, int columns, int rows,
+        bool italic, bool bold, int baselineRow)
+    {
+        if (!italic && !bold) return;
+
+        std::vector<uint8_t> styled(mask.size(), 0);
+        for (int y = 0; y < rows; ++y) {
+            const int shift = italic ? ItalicShift(baselineRow - y) : 0;
+            const uint8_t* in = &mask[static_cast<size_t>(y) * columns];
+            uint8_t* out = &styled[static_cast<size_t>(y) * columns];
+
+            for (int x = 0; x < columns; ++x) {
+                if (in[x] == 0) continue;
+                const int dest = x + shift;
+                if (dest >= 0 && dest < columns) out[dest] = 255;
+                if (bold && dest + 1 >= 0 && dest + 1 < columns) out[dest + 1] = 255;
+            }
+        }
+        mask.swap(styled);
+    }
+
     // Horizontal box blur with zero padding. Works on the B, G and R channels
     // of a 32-bit pixel buffer; `reciprocal` is 65536 / window size.
     void BlurHorizontal(
@@ -309,6 +344,8 @@ void DotRenderer::EnsureMask()
     // a single style, so the glyphs are not synthetically emboldened/slanted.
     int fontWeight = m_settings.fontWeight;
     bool fontItalic = m_settings.fontItalic;
+    bool syntheticBold = false;
+    bool syntheticItalic = false;
     std::vector<int> strikes;
     {
         HFONT probe = CreateFontW(
@@ -328,6 +365,11 @@ void DotRenderer::EnsureMask()
         if (styles.found && (pixelFont || styles.raster)) {
             fontWeight = NearestWeight(styles.weights, fontWeight);
             fontItalic = fontItalic && styles.hasItalic;
+            // The font has no real bold/italic face: draw the regular face and
+            // synthesize the style on the dot mask instead of letting GDI
+            // smear or shear the glyphs at arbitrary sub-dot offsets.
+            syntheticBold = m_settings.fontWeight >= 600 && fontWeight < 600;
+            syntheticItalic = m_settings.fontItalic && !fontItalic;
         }
     }
 
@@ -370,7 +412,11 @@ void DotRenderer::EnsureMask()
     SIZE extent{};
     GetTextExtentPoint32W(dc, m_text.c_str(), static_cast<int>(m_text.size()), &extent);
 
-    const int columns = std::clamp(static_cast<int>(extent.cx) + 3, 1, kMaxMaskColumns);
+    // Room for the extra dots that synthetic bold/italic add on the right.
+    const int stylePadding = (syntheticBold ? 1 : 0) +
+        (syntheticItalic ? ItalicShift(static_cast<int>(metrics.tmAscent)) + 1 : 0);
+    const int columns = std::clamp(
+        static_cast<int>(extent.cx) + 3 + stylePadding, 1, kMaxMaskColumns);
     const int rows = m_rows;
 
     BITMAPINFO info{};
@@ -409,6 +455,11 @@ void DotRenderer::EnsureMask()
             source[i * 4 + 0], std::max(source[i * 4 + 1], source[i * 4 + 2]));
         originalMask[i] = static_cast<uint8_t>(value >= 128 ? 255 : 0);
     }
+
+    // Baseline row of the text inside the mask (rows are counted from the top).
+    ApplySyntheticStyle(
+        originalMask, columns, rows, syntheticItalic, syntheticBold,
+        top + static_cast<int>(metrics.tmAscent) - 1);
 
     // Use a binary, one-bit-style glyph mask. GDI's hinted ink bounds can
     // be the same for adjacent font sizes, so explicit sizes are enforced by
