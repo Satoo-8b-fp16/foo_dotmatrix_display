@@ -181,7 +181,8 @@ void DotRenderer::EnsureMask()
     HDC dc = CreateCompatibleDC(nullptr);
     if (dc == nullptr) return;
 
-    const int quality = m_settings.smooth ? ANTIALIASED_QUALITY : NONANTIALIASED_QUALITY;
+    // Always ask GDI for hard, non-antialiased glyph pixels.
+    const int quality = NONANTIALIASED_QUALITY;
 
     // Pick the font. In automatic mode choose the largest em height whose
     // complete cell (ascent + descent) still fits into the available rows.
@@ -255,15 +256,13 @@ void DotRenderer::EnsureMask()
     for (size_t i = 0; i < originalMask.size(); ++i) {
         const int value = std::max(
             source[i * 4 + 0], std::max(source[i * 4 + 1], source[i * 4 + 2]));
-        originalMask[i] = m_settings.smooth
-            ? static_cast<uint8_t>(value)
-            : static_cast<uint8_t>(value >= 128 ? 255 : 0);
+        originalMask[i] = static_cast<uint8_t>(value >= 128 ? 255 : 0);
     }
 
-    // Correct the visible glyph height as well as its width. GDI may map
-    // neighbouring requested font sizes to the same hinted bitmap height
-    // (notably with pixel-oriented fonts such as MS Mincho). Measure the
-    // actual ink bounds, then resample them to the selected number of dot rows.
+    // Use a binary, one-bit-style glyph mask. GDI's hinted ink bounds can
+    // be the same for adjacent font sizes, so explicit sizes are enforced by
+    // nearest-neighbour row mapping. This duplicates or removes whole rows;
+    // it never invents blended pixels or softens the source glyph.
     int glyphTop = rows;
     int glyphBottom = -1;
     for (int y = 0; y < rows; ++y) {
@@ -284,9 +283,8 @@ void DotRenderer::EnsureMask()
             : sourceGlyphHeight)
         : 0;
 
-    // A rectangular LED dot changes the apparent proportions of every glyph.
-    // Compensate horizontally by the inverse dot aspect ratio. The dots
-    // themselves remain at the exact width and height selected by the user.
+    // Keep the physical dot dimensions unchanged while compensating for
+    // rectangular dots. Nearest-neighbour sampling preserves hard pixel edges.
     const double horizontalScale =
         static_cast<double>(m_settings.dotHeight) / m_settings.dotWidth;
     const int adjustedColumns = std::max(1, static_cast<int>(
@@ -298,31 +296,17 @@ void DotRenderer::EnsureMask()
         const int destinationTop = (rows - targetGlyphHeight) / 2;
 
         for (int y = 0; y < targetGlyphHeight; ++y) {
-            const double sourceY = std::clamp(
-                (y + 0.5) * sourceGlyphHeight / targetGlyphHeight - 0.5,
-                0.0, static_cast<double>(sourceGlyphHeight - 1));
-            const int y0 = static_cast<int>(std::floor(sourceY));
-            const int y1 = std::min(y0 + 1, sourceGlyphHeight - 1);
-            const double fractionY = sourceY - y0;
+            const int sourceY = glyphTop + std::min(
+                sourceGlyphHeight - 1,
+                static_cast<int>((y + 0.5) * sourceGlyphHeight / targetGlyphHeight));
 
             for (int x = 0; x < adjustedColumns; ++x) {
-                const double sourceX = std::clamp(
-                    (x + 0.5) / horizontalScale - 0.5, 0.0,
-                    static_cast<double>(columns - 1));
-                const int x0 = static_cast<int>(std::floor(sourceX));
-                const int x1 = std::min(x0 + 1, columns - 1);
-                const double fractionX = sourceX - x0;
-
-                const size_t row0 = static_cast<size_t>(glyphTop + y0) * columns;
-                const size_t row1 = static_cast<size_t>(glyphTop + y1) * columns;
-                const double topLeft = originalMask[row0 + x0] +
-                    (originalMask[row0 + x1] - originalMask[row0 + x0]) * fractionX;
-                const double bottomLeft = originalMask[row1 + x0] +
-                    (originalMask[row1 + x1] - originalMask[row1 + x0]) * fractionX;
-                const double value = topLeft + (bottomLeft - topLeft) * fractionY;
+                const int sourceX = std::clamp(
+                    static_cast<int>((x + 0.5) / horizontalScale),
+                    0, columns - 1);
 
                 m_mask[static_cast<size_t>(destinationTop + y) * adjustedColumns + x] =
-                    static_cast<uint8_t>(std::clamp(std::lround(value), 0l, 255l));
+                    originalMask[static_cast<size_t>(sourceY) * columns + sourceX];
             }
         }
     }
