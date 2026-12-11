@@ -10,6 +10,131 @@ namespace {
         return value < 0 ? 0 : (value > 255 ? 255 : value);
     }
 
+#include "stdafx.h"
+#include "DotRenderer.h"
+
+#include <cstdlib>
+
+namespace {
+    // Upper bound for the width of the text mask, in dot columns.
+    constexpr int kMaxMaskColumns = 30000;
+
+    inline int ClampByte(int value)
+    {
+        return value < 0 ? 0 : (value > 255 ? 255 : value);
+    }
+
+    // ---- Pixel font support ------------------------------------------------
+    //
+    // Bitmap-style fonts such as MS Gothic / MS Mincho ship hand-drawn bitmap
+    // "strikes" for a few exact pixel sizes (stored in the EBLC table). GDI only
+    // uses them when the requested em height matches a strike exactly and
+    // anti-aliasing is off; at any other size it falls back to hinted outlines,
+    // which look badly distorted on a dot grid. These fonts also have no real
+    // bold/italic faces, so asking for them makes GDI smear or shear the glyphs.
+
+    // Sizes (in pixels) of the embedded bitmap strikes of the font currently
+    // selected into dc, sorted ascending. Empty for ordinary outline fonts.
+    std::vector<int> ReadBitmapStrikes(HDC dc)
+    {
+        constexpr DWORD kTagEBLC = static_cast<DWORD>('E') | (static_cast<DWORD>('B') << 8) |
+                                   (static_cast<DWORD>('L') << 16) | (static_cast<DWORD>('C') << 24);
+        constexpr DWORD kHeaderSize = 8;   // version + numSizes
+        constexpr DWORD kRecordSize = 48;  // one BitmapSize record
+        constexpr DWORD kMaxStrikes = 64;
+
+        std::vector<int> strikes;
+        uint8_t header[kHeaderSize] = {};
+        if (GetFontData(dc, kTagEBLC, 0, header, kHeaderSize) != kHeaderSize) return strikes;
+
+        const DWORD count = (static_cast<DWORD>(header[4]) << 24) | (static_cast<DWORD>(header[5]) << 16) |
+                            (static_cast<DWORD>(header[6]) << 8) | static_cast<DWORD>(header[7]);
+        if (count == 0 || count > kMaxStrikes) return strikes;
+
+        std::vector<uint8_t> table(kHeaderSize + static_cast<size_t>(count) * kRecordSize);
+        if (GetFontData(dc, kTagEBLC, 0, table.data(), static_cast<DWORD>(table.size())) !=
+            static_cast<DWORD>(table.size())) {
+            return strikes;
+        }
+
+        for (DWORD i = 0; i < count; ++i) {
+            const uint8_t* record = table.data() + kHeaderSize + static_cast<size_t>(i) * kRecordSize;
+            const int ppemY = record[45];
+            if (ppemY > 0) strikes.push_back(ppemY);
+        }
+        std::sort(strikes.begin(), strikes.end());
+        strikes.erase(std::unique(strikes.begin(), strikes.end()), strikes.end());
+        return strikes;
+    }
+
+    bool IsStrike(const std::vector<int>& strikes, int size)
+    {
+        return std::binary_search(strikes.begin(), strikes.end(), size);
+    }
+
+    // Largest strike that is not bigger than size; size itself when it is a
+    // strike or when the font has no strike that small.
+    int SnapToStrike(const std::vector<int>& strikes, int size)
+    {
+        int best = 0;
+        for (const int strike : strikes) {
+            if (strike == size) return size;
+            if (strike < size) best = std::max(best, strike);
+        }
+        return best > 0 ? best : size;
+    }
+
+    struct FaceStyles {
+        bool found = false;
+        bool raster = false;
+        bool hasItalic = false;
+        std::vector<int> weights;
+    };
+
+    struct FaceStyleQuery {
+        const std::wstring* face = nullptr;
+        FaceStyles styles;
+    };
+
+    int CALLBACK CollectFaceStyle(const LOGFONTW* logFont, const TEXTMETRICW*, DWORD fontType, LPARAM param)
+    {
+        auto* query = reinterpret_cast<FaceStyleQuery*>(param);
+        if (_wcsicmp(logFont->lfFaceName, query->face->c_str()) != 0) return 1;
+
+        FaceStyles& styles = query->styles;
+        styles.found = true;
+        if ((fontType & RASTER_FONTTYPE) != 0) styles.raster = true;
+        if (logFont->lfItalic) styles.hasItalic = true;
+        styles.weights.push_back(logFont->lfWeight);
+        return 1;
+    }
+
+    FaceStyles QueryFaceStyles(HDC dc, const std::wstring& face)
+    {
+        FaceStyleQuery query;
+        query.face = &face;
+
+        LOGFONTW filter{};
+        filter.lfCharSet = DEFAULT_CHARSET;
+        wcsncpy_s(filter.lfFaceName, LF_FACESIZE, face.c_str(), _TRUNCATE);
+        EnumFontFamiliesExW(dc, &filter, CollectFaceStyle, reinterpret_cast<LPARAM>(&query), 0);
+        return query.styles;
+    }
+
+    int NearestWeight(const std::vector<int>& weights, int wanted)
+    {
+        int best = wanted;
+        int bestDistance = 1 << 30;
+        for (const int weight : weights) {
+            const int distance = std::abs(weight - wanted);
+            if (distance < bestDistance || (distance == bestDistance && weight < best)) {
+                best = weight;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
     // Horizontal box blur with zero padding. Works on the B, G and R channels
     // of a 32-bit pixel buffer; `reciprocal` is 65536 / window size.
     void BlurHorizontal(
@@ -181,7 +306,8 @@ void DotRenderer::EnsureMask()
     HDC dc = CreateCompatibleDC(nullptr);
     if (dc == nullptr) return;
 
-    // Always ask GDI for hard, non-antialiased glyph pixels.
+    // Always ask GDI for hard, non-antialiased glyph pixels. This is also what
+    // makes GDI use a pixel font's embedded bitmap strikes.
     const int quality = NONANTIALIASED_QUALITY;
 
     // Pick the font. In automatic mode choose the largest em height whose
@@ -191,11 +317,47 @@ void DotRenderer::EnsureMask()
     TEXTMETRICW metrics{};
     const int startHeight = m_settings.fontSize > 0 ? m_settings.fontSize : m_rows;
 
-    for (int emHeight = startHeight; emHeight >= 1; --emHeight) {
+    // Detect pixel fonts (embedded bitmap strikes) and fonts that only exist in
+    // a single style, so the glyphs are not synthetically emboldened/slanted.
+    int fontWeight = m_settings.fontWeight;
+    bool fontItalic = m_settings.fontItalic;
+    std::vector<int> strikes;
+    {
+        HFONT probe = CreateFontW(
+            -12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            quality, DEFAULT_PITCH | FF_DONTCARE, m_settings.fontFace.c_str());
+        if (probe != nullptr) {
+            HGDIOBJ previous = SelectObject(dc, probe);
+            strikes = ReadBitmapStrikes(dc);
+            SelectObject(dc, previous);
+            DeleteObject(probe);
+        }
+    }
+    const bool pixelFont = !strikes.empty();
+    {
+        const FaceStyles styles = QueryFaceStyles(dc, m_settings.fontFace);
+        if (styles.found && (pixelFont || styles.raster)) {
+            fontWeight = NearestWeight(styles.weights, fontWeight);
+            fontItalic = fontItalic && styles.hasItalic;
+        }
+    }
+
+    // An explicit size snaps to the closest bitmap strike that fits. In auto
+    // size mode non-strike heights are skipped while a smaller strike exists.
+    const int firstHeight = m_settings.fontSize > 0 ? SnapToStrike(strikes, startHeight) : startHeight;
+    bool usingStrike = false;
+
+    for (int emHeight = firstHeight; emHeight >= 1; --emHeight) {
+        if (m_settings.fontSize <= 0 && pixelFont &&
+            SnapToStrike(strikes, emHeight) != emHeight) {
+            continue;
+        }
+
         HFONT candidate = CreateFontW(
             -emHeight, 0, 0, 0,
-            m_settings.fontWeight,
-            m_settings.fontItalic ? TRUE : FALSE,
+            fontWeight,
+            fontItalic ? TRUE : FALSE,
             FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
             quality, DEFAULT_PITCH | FF_DONTCARE,
@@ -206,6 +368,7 @@ void DotRenderer::EnsureMask()
         if (defaultFont == nullptr) defaultFont = previous;
         if (font != nullptr) DeleteObject(font);
         font = candidate;
+        usingStrike = pixelFont && IsStrike(strikes, emHeight);
 
         GetTextMetricsW(dc, &metrics);
         if (m_settings.fontSize > 0 || metrics.tmHeight <= m_rows) break;
@@ -277,8 +440,10 @@ void DotRenderer::EnsureMask()
     const int sourceGlyphHeight = glyphBottom >= glyphTop
         ? glyphBottom - glyphTop + 1
         : 0;
+    // Bitmap strikes are already pixel-perfect at their native size, so they are
+    // never resampled vertically (that would drop or duplicate rows).
     const int targetGlyphHeight = sourceGlyphHeight > 0
-        ? (m_settings.fontSize > 0
+        ? (m_settings.fontSize > 0 && !usingStrike
             ? std::clamp(m_settings.fontSize, 1, rows)
             : sourceGlyphHeight)
         : 0;
