@@ -17,8 +17,6 @@ struct settings_t {
     bool fontItalic = false;
     // Font size measured in dots. 0 picks the largest size that fits the rows.
     int fontSize = 0;
-    // false: crisp on/off dots. true: grayscale glyph edges become dim dots.
-    bool smooth = false;
 
     // ---- Colors ----------------------------------------------------------
     bool useTheme = false;
