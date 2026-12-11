@@ -249,16 +249,39 @@ void DotRenderer::EnsureMask()
     TextOutW(dc, 1, top, m_text.c_str(), static_cast<int>(m_text.size()));
     GdiFlush();
 
-    m_mask.assign(static_cast<size_t>(columns) * rows, 0);
-    m_maskColumns = columns;
+    std::vector<uint8_t> originalMask(static_cast<size_t>(columns) * rows, 0);
 
     const uint8_t* source = static_cast<const uint8_t*>(pixels);
-    for (size_t i = 0; i < m_mask.size(); ++i) {
+    for (size_t i = 0; i < originalMask.size(); ++i) {
         const int value = std::max(
             source[i * 4 + 0], std::max(source[i * 4 + 1], source[i * 4 + 2]));
-        m_mask[i] = m_settings.smooth
+        originalMask[i] = m_settings.smooth
             ? static_cast<uint8_t>(value)
             : static_cast<uint8_t>(value >= 128 ? 255 : 0);
+    }
+
+    // A rectangular LED dot changes the apparent proportions of every glyph.
+    // Compensate by scaling the text mask horizontally by the inverse dot
+    // aspect ratio before it is mapped onto the dot grid. The dots themselves
+    // remain at the exact width and height selected by the user.
+    const double horizontalScale =
+        static_cast<double>(m_settings.dotHeight) / m_settings.dotWidth;
+    const int adjustedColumns = std::max(1, static_cast<int>(
+        std::lround(columns * horizontalScale)));
+    m_mask.assign(static_cast<size_t>(adjustedColumns) * rows, 0);
+    m_maskColumns = adjustedColumns;
+
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < adjustedColumns; ++x) {
+            const double sourceX = (x + 0.5) / horizontalScale - 0.5;
+            const int x0 = std::clamp(static_cast<int>(std::floor(sourceX)), 0, columns - 1);
+            const int x1 = std::min(x0 + 1, columns - 1);
+            const double fraction = std::clamp(sourceX - std::floor(sourceX), 0.0, 1.0);
+            const uint8_t a = originalMask[static_cast<size_t>(y) * columns + x0];
+            const uint8_t b = originalMask[static_cast<size_t>(y) * columns + x1];
+            m_mask[static_cast<size_t>(y) * adjustedColumns + x] =
+                static_cast<uint8_t>(std::lround(a + (b - a) * fraction));
+        }
     }
 
     SelectObject(dc, defaultBitmap);
