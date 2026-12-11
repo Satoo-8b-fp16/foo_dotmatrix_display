@@ -16,10 +16,11 @@ The initial implementation provides:
 - Current-track metadata through foobar2000 title formatting: `%artist% - %title%`
 - A real dot grid rendered by sampling a text mask, rather than a text effect
 - Horizontal scrolling for text wider than the panel
+- Optional vertical mode that rotates the completed display image 90 degrees clockwise; the existing renderer and text layout are unchanged
 - A right-click **Force scrolling** toggle, stored in the UI element configuration
 - Colors inherited from the foobar2000 DUI theme
 
-The configurable font, title-formatting expression, dot dimensions and spacing, color overrides, scroll speed, and bloom/glow are planned follow-up work.
+The panel size is controlled by the foobar2000 Default UI layout and can be changed by dragging its edges or splitters. The settings dialog does not impose a fixed width or height.
 
 ## SDK setup
 
