@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "DotRenderer.h"
 
+#include <cstdlib>
+
 namespace {
     // Upper bound for the width of the text mask, in dot columns.
     constexpr int kMaxMaskColumns = 30000;
