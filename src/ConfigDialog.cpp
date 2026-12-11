@@ -65,8 +65,7 @@ void CConfigDialog::LoadControls()
     SetDlgItemInt(IDC_GAP_Y, static_cast<UINT>(s.gapY), FALSE);
     SendDlgItemMessageW(IDC_SHAPE, CB_SETCURSEL, static_cast<WPARAM>(s.dotShape), 0);
 
-    SetDlgItemInt(IDC_PANEL_H, static_cast<UINT>(s.panelHeight), FALSE);
-    SetDlgItemInt(IDC_PANEL_W, static_cast<UINT>(s.panelWidth), FALSE);
+    CheckDlgButton(IDC_VERTICAL, s.verticalMode ? BST_CHECKED : BST_UNCHECKED);
     SendDlgItemMessageW(IDC_ALIGN, CB_SETCURSEL, static_cast<WPARAM>(s.alignment), 0);
 
     SetDlgItemInt(IDC_SPEED, static_cast<UINT>(s.scrollSpeed), FALSE);
@@ -125,8 +124,7 @@ settings_t CConfigDialog::ReadControls()
     const LRESULT shape = SendDlgItemMessageW(IDC_SHAPE, CB_GETCURSEL, 0, 0);
     if (shape != CB_ERR) s.dotShape = static_cast<int>(shape);
 
-    s.panelHeight = ReadInt(IDC_PANEL_H, s.panelHeight);
-    s.panelWidth = ReadInt(IDC_PANEL_W, s.panelWidth);
+    s.verticalMode = IsDlgButtonChecked(IDC_VERTICAL) == BST_CHECKED;
 
     const LRESULT alignment = SendDlgItemMessageW(IDC_ALIGN, CB_GETCURSEL, 0, 0);
     if (alignment != CB_ERR) s.alignment = static_cast<int>(alignment);
