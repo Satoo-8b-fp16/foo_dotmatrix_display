@@ -160,15 +160,6 @@ jobs:
             }
           }
 
-      # TEMPORARY diagnostic: how are the SDK projects configured?
-      - name: Inspect SDK projects
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          Get-ChildItem -Path lib\foobar2000_sdk -Recurse -Filter *.vcxproj |
-            Select-String -Pattern "<ProjectGuid>|<PlatformToolset>|<WholeProgramOptimization>|<ConfigurationType>" |
-            ForEach-Object { "{0}:{1}" -f $_.Path.Replace($env:GITHUB_WORKSPACE, "."), $_.Line.Trim() }
-
       - name: Build component
         shell: pwsh
         run: |
@@ -191,8 +182,8 @@ jobs:
           # every referenced SDK project. SolutionDir is set by hand because the
           # projects use it for their output folders (out\Release\ for the DLL).
           # WholeProgramOptimization is switched off for the component and the SDK
-          # libraries alike: mixing /GL objects from different compiler builds fails
-          # with C1047 at link time.
+          # libraries alike: the SDK projects mix the v142 and v143 toolsets, and
+          # linking /GL objects from different compiler builds fails with C1047.
           $solutionDir = (Get-Location).Path.TrimEnd('\') + '\'
 
           msbuild .\foo_dotmatrix_display.vcxproj `

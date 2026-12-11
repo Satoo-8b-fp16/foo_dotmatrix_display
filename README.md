@@ -32,6 +32,8 @@ The configurable font, title-formatting expression, dot dimensions and spacing, 
 
    `lib\foobar2000_sdk\pfc\pfc.vcxproj`
 
+   `lib\foobar2000_sdk\libPPUI\libPPUI.vcxproj`
+
 3. Open `foo_dotmatrix_display.sln` in Visual Studio 2022.
 4. Select **Release** and **Win32**.
 5. Build the solution. The component DLL is written to `out\Release\foo_dotmatrix_display.dll`.

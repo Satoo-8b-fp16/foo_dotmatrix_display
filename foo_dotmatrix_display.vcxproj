@@ -112,6 +112,7 @@
       <AdditionalProperties>Configuration=Release;Platform=Win32</AdditionalProperties>
     </ProjectReference>
     <ProjectReference Include="lib\foobar2000_sdk\libPPUI\libPPUI.vcxproj">
+      <Project>{7729EB82-4069-4414-964B-AD399091A03F}</Project>
       <SetConfiguration>Configuration=Release</SetConfiguration>
       <SetPlatform>Platform=Win32</SetPlatform>
       <AdditionalProperties>Configuration=Release;Platform=Win32</AdditionalProperties>
