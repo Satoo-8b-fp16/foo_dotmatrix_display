@@ -260,10 +260,33 @@ void DotRenderer::EnsureMask()
             : static_cast<uint8_t>(value >= 128 ? 255 : 0);
     }
 
+    // Correct the visible glyph height as well as its width. GDI may map
+    // neighbouring requested font sizes to the same hinted bitmap height
+    // (notably with pixel-oriented fonts such as MS Mincho). Measure the
+    // actual ink bounds, then resample them to the selected number of dot rows.
+    int glyphTop = rows;
+    int glyphBottom = -1;
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < columns; ++x) {
+            if (originalMask[static_cast<size_t>(y) * columns + x] != 0) {
+                glyphTop = std::min(glyphTop, y);
+                glyphBottom = std::max(glyphBottom, y);
+            }
+        }
+    }
+
+    const int sourceGlyphHeight = glyphBottom >= glyphTop
+        ? glyphBottom - glyphTop + 1
+        : 0;
+    const int targetGlyphHeight = sourceGlyphHeight > 0
+        ? (m_settings.fontSize > 0
+            ? std::clamp(m_settings.fontSize, 1, rows)
+            : sourceGlyphHeight)
+        : 0;
+
     // A rectangular LED dot changes the apparent proportions of every glyph.
-    // Compensate by scaling the text mask horizontally by the inverse dot
-    // aspect ratio before it is mapped onto the dot grid. The dots themselves
-    // remain at the exact width and height selected by the user.
+    // Compensate horizontally by the inverse dot aspect ratio. The dots
+    // themselves remain at the exact width and height selected by the user.
     const double horizontalScale =
         static_cast<double>(m_settings.dotHeight) / m_settings.dotWidth;
     const int adjustedColumns = std::max(1, static_cast<int>(
@@ -271,18 +294,36 @@ void DotRenderer::EnsureMask()
     m_mask.assign(static_cast<size_t>(adjustedColumns) * rows, 0);
     m_maskColumns = adjustedColumns;
 
-    for (int y = 0; y < rows; ++y) {
-        for (int x = 0; x < adjustedColumns; ++x) {
-            const double sourceX = std::clamp(
-                (x + 0.5) / horizontalScale - 0.5, 0.0,
-                static_cast<double>(columns - 1));
-            const int x0 = static_cast<int>(std::floor(sourceX));
-            const int x1 = std::min(x0 + 1, columns - 1);
-            const double fraction = sourceX - x0;
-            const uint8_t a = originalMask[static_cast<size_t>(y) * columns + x0];
-            const uint8_t b = originalMask[static_cast<size_t>(y) * columns + x1];
-            m_mask[static_cast<size_t>(y) * adjustedColumns + x] =
-                static_cast<uint8_t>(std::lround(a + (b - a) * fraction));
+    if (sourceGlyphHeight > 0 && targetGlyphHeight > 0) {
+        const int destinationTop = (rows - targetGlyphHeight) / 2;
+
+        for (int y = 0; y < targetGlyphHeight; ++y) {
+            const double sourceY = std::clamp(
+                (y + 0.5) * sourceGlyphHeight / targetGlyphHeight - 0.5,
+                0.0, static_cast<double>(sourceGlyphHeight - 1));
+            const int y0 = static_cast<int>(std::floor(sourceY));
+            const int y1 = std::min(y0 + 1, sourceGlyphHeight - 1);
+            const double fractionY = sourceY - y0;
+
+            for (int x = 0; x < adjustedColumns; ++x) {
+                const double sourceX = std::clamp(
+                    (x + 0.5) / horizontalScale - 0.5, 0.0,
+                    static_cast<double>(columns - 1));
+                const int x0 = static_cast<int>(std::floor(sourceX));
+                const int x1 = std::min(x0 + 1, columns - 1);
+                const double fractionX = sourceX - x0;
+
+                const size_t row0 = static_cast<size_t>(glyphTop + y0) * columns;
+                const size_t row1 = static_cast<size_t>(glyphTop + y1) * columns;
+                const double topLeft = originalMask[row0 + x0] +
+                    (originalMask[row0 + x1] - originalMask[row0 + x0]) * fractionX;
+                const double bottomLeft = originalMask[row1 + x0] +
+                    (originalMask[row1 + x1] - originalMask[row1 + x0]) * fractionX;
+                const double value = topLeft + (bottomLeft - topLeft) * fractionY;
+
+                m_mask[static_cast<size_t>(destinationTop + y) * adjustedColumns + x] =
+                    static_cast<uint8_t>(std::clamp(std::lround(value), 0l, 255l));
+            }
         }
     }
 
