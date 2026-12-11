@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "DotMatrixPanel.h"
+#include "ConfigDialog.h"
 
 namespace {
     // Unique identifier for this DUI element.
@@ -9,11 +10,10 @@ namespace {
     };
 
     constexpr UINT_PTR kScrollTimerId = 1;
-    constexpr UINT kScrollTimerMs = 35;
-    constexpr int kDotSize = 2;
-    constexpr int kDotPitchX = 3;
-    constexpr int kDotPitchY = 3;
-    constexpr int kMaximumRenderWidth = 32768;
+    constexpr UINT kScrollTimerMs = 15;
+
+    constexpr UINT kMenuForceScroll = 1;
+    constexpr UINT kMenuConfigure = 2;
 }
 
 dotmatrix_panel::dotmatrix_panel(
@@ -24,16 +24,12 @@ dotmatrix_panel::dotmatrix_panel(
         play_callback::flag_on_playback_new_track |
         play_callback::flag_on_playback_stop |
         play_callback::flag_on_playback_edited |
-        play_callback::flag_on_playback_dynamic_info_track
+        play_callback::flag_on_playback_dynamic_info_track |
+        play_callback::flag_on_playback_time
     ),
     m_callback(callback)
 {
     set_configuration(config);
-
-    static_api_ptr_t<titleformat_compiler>()->compile_safe_ex(
-        m_titleFormat,
-        "%artist% - %title%"
-    );
 }
 
 void dotmatrix_panel::initialize_window(HWND parent)
@@ -46,8 +42,11 @@ void dotmatrix_panel::initialize_window(HWND parent)
         0
     ) != nullptr);
 
-    RefreshFromCurrentTrack();
-    SetTimer(kScrollTimerId, kScrollTimerMs);
+    RECT client{};
+    GetClientRect(&client);
+    m_renderer.SetSize(client.right - client.left, client.bottom - client.top);
+
+    RefreshText(true);
 }
 
 HWND dotmatrix_panel::get_wnd()
@@ -58,8 +57,19 @@ HWND dotmatrix_panel::get_wnd()
 ui_element_min_max_info dotmatrix_panel::get_min_max_info()
 {
     ui_element_min_max_info info;
-    info.m_min_height = 10;
-    info.m_max_height = 60;
+
+    // The user picks the panel height (10..60 px) and, optionally, a fixed
+    // width. Width 0 lets the layout stretch the panel to any length.
+    info.m_min_height = m_settings.panelHeight;
+    info.m_max_height = m_settings.panelHeight;
+
+    if (m_settings.panelWidth > 0) {
+        info.m_min_width = m_settings.panelWidth;
+        info.m_max_width = m_settings.panelWidth;
+    } else {
+        info.m_min_width = 16;
+    }
+
     return info;
 }
 
@@ -85,33 +95,44 @@ const char* dotmatrix_panel::g_get_description()
 
 ui_element_config::ptr dotmatrix_panel::g_get_default_configuration()
 {
-    const config_t config{};
-    return ui_element_config::g_create(g_get_guid(), &config, sizeof(config));
+    const std::vector<uint8_t> blob = settings_t().Serialize();
+    return ui_element_config::g_create(g_get_guid(), blob.data(), blob.size());
 }
 
 void dotmatrix_panel::set_configuration(ui_element_config::ptr config)
 {
-    m_forceScroll = false;
+    settings_t loaded;
 
-    if (config.is_valid() && config->get_data_size() == sizeof(config_t)) {
-        config_t stored{};
-        std::memcpy(&stored, config->get_data(), sizeof(stored));
-
-        if (stored.version == 1) {
-            m_forceScroll = stored.forceScroll != 0;
+    if (config.is_valid()) {
+        if (!settings_t::Deserialize(config->get_data(), config->get_data_size(), loaded)) {
+            loaded = settings_t();
         }
     }
 
-    m_scrollOffset = 0;
-    if (m_hWnd != nullptr) Invalidate();
+    ApplySettings(loaded);
 }
 
 ui_element_config::ptr dotmatrix_panel::get_configuration()
 {
-    config_t config{};
-    config.forceScroll = m_forceScroll ? 1u : 0u;
+    const std::vector<uint8_t> blob = m_settings.Serialize();
+    return ui_element_config::g_create(g_get_guid(), blob.data(), blob.size());
+}
 
-    return ui_element_config::g_create(g_get_guid(), &config, sizeof(config));
+void dotmatrix_panel::ApplySettings(const settings_t& settings)
+{
+    m_settings = settings;
+    m_settings.Sanitize();
+
+    CompileTitleFormat();
+    m_renderer.SetSettings(m_settings);
+
+    if (m_hWnd != nullptr) {
+        RefreshText(true);
+        m_callback->on_min_max_info_change();
+    } else {
+        m_text = BuildDisplayText();
+        m_renderer.SetText(m_text);
+    }
 }
 
 void dotmatrix_panel::notify(
@@ -123,94 +144,173 @@ void dotmatrix_panel::notify(
 {
     if (what == ui_element_notify_colors_changed ||
         what == ui_element_notify_font_changed) {
-        if (m_hWnd != nullptr) Invalidate();
+        if (m_hWnd != nullptr) Invalidate(FALSE);
     }
 }
 
-void dotmatrix_panel::RefreshFromCurrentTrack()
+void dotmatrix_panel::CompileTitleFormat()
 {
-    metadb_handle_ptr track;
-    if (playback_control::get()->get_now_playing(track)) {
-        RefreshFromTrack(track);
-    } else {
-        SetDisplayText(L"Nothing playing");
-    }
+    m_titleFormat.release();
+    static_api_ptr_t<titleformat_compiler>()->compile_safe_ex(
+        m_titleFormat,
+        m_settings.titleFormat.c_str()
+    );
 }
 
-void dotmatrix_panel::RefreshFromTrack(metadb_handle_ptr track)
+std::wstring dotmatrix_panel::BuildDisplayText() const
 {
-    if (!track.is_valid() || !m_titleFormat.is_valid()) {
-        SetDisplayText(L"Nothing playing");
-        return;
-    }
+    const std::wstring idle = Utf8ToWide(m_settings.idleText);
+
+    if (!m_titleFormat.is_valid()) return idle;
+
+    playback_control::ptr control = playback_control::get();
+    if (!control->is_playing()) return idle;
 
     pfc::string8 formatted;
-    track->format_title(nullptr, formatted, m_titleFormat, nullptr);
-
-    if (formatted.is_empty()) {
-        SetDisplayText(L"Unknown track");
-        return;
+    if (!control->playback_format_title(
+            nullptr, formatted, m_titleFormat, nullptr,
+            playback_control::display_level_all)) {
+        return idle;
     }
 
-    const pfc::stringcvt::string_wide_from_utf8 wide(formatted.get_ptr());
-    SetDisplayText(wide.get_ptr());
+    return Utf8ToWide(std::string(formatted.get_ptr()));
 }
 
-void dotmatrix_panel::SetDisplayText(const wchar_t* text)
+void dotmatrix_panel::RefreshText(bool resetScroll)
 {
-    const std::wstring next = (text != nullptr) ? text : L"";
+    const std::wstring next = BuildDisplayText();
 
     if (next != m_text) {
         m_text = next;
-        m_scrollOffset = 0;
-        if (m_hWnd != nullptr) Invalidate();
+        m_renderer.SetText(m_text);
+        if (m_hWnd != nullptr) Invalidate(FALSE);
+    }
+
+    if (resetScroll) RestartScroll();
+    UpdateAnimation();
+}
+
+void dotmatrix_panel::RestartScroll()
+{
+    m_scrollStartTick = GetTickCount64();
+    m_lastOffset = -1;
+    if (m_hWnd != nullptr) Invalidate(FALSE);
+}
+
+void dotmatrix_panel::UpdateAnimation()
+{
+    if (m_hWnd == nullptr) return;
+
+    const int period = m_renderer.ScrollPeriod(m_settings.forceScroll);
+
+    if (period > 0 && !m_timerRunning) {
+        SetTimer(kScrollTimerId, kScrollTimerMs);
+        m_timerRunning = true;
+    } else if (period <= 0 && m_timerRunning) {
+        KillTimer(kScrollTimerId);
+        m_timerRunning = false;
+        m_lastOffset = -1;
+        Invalidate(FALSE);
     }
 }
 
-void dotmatrix_panel::on_playback_new_track(metadb_handle_ptr track)
+int dotmatrix_panel::ComputeScrollOffset(int period) const
 {
-    RefreshFromTrack(track);
+    if (period <= 0) return 0;
+
+    // One cycle = hold the text at its home position, then move it by exactly
+    // one period (so it ends up where it started), then hold again.
+    const double speed = static_cast<double>(m_settings.scrollSpeed);
+    const double pauseMs = static_cast<double>(m_settings.scrollPauseMs);
+    const double moveMs = static_cast<double>(period) * 1000.0 / speed;
+    const double cycleMs = pauseMs + moveMs;
+
+    const double elapsed = static_cast<double>(GetTickCount64() - m_scrollStartTick);
+    const double inCycle = std::fmod(elapsed, cycleMs);
+
+    if (inCycle < pauseMs) return 0;
+
+    const int offset = static_cast<int>((inCycle - pauseMs) * speed / 1000.0);
+    return std::clamp(offset, 0, period - 1);
+}
+
+void dotmatrix_panel::ResolveColors(COLORREF& dot, COLORREF& background) const
+{
+    if (m_settings.useTheme) {
+        dot = m_callback->query_std_color(ui_color_text);
+        background = m_callback->query_std_color(ui_color_background);
+    } else {
+        dot = m_settings.dotColor;
+        background = m_settings.backgroundColor;
+    }
+}
+
+void dotmatrix_panel::on_playback_new_track(metadb_handle_ptr)
+{
+    RefreshText(true);
 }
 
 void dotmatrix_panel::on_playback_stop(play_control::t_stop_reason)
 {
-    SetDisplayText(L"Nothing playing");
+    RefreshText(true);
 }
 
-void dotmatrix_panel::on_playback_edited(metadb_handle_ptr track)
+void dotmatrix_panel::on_playback_edited(metadb_handle_ptr)
 {
-    RefreshFromTrack(track);
+    RefreshText(false);
 }
 
 void dotmatrix_panel::on_playback_dynamic_info_track(const file_info&)
 {
-    RefreshFromCurrentTrack();
+    RefreshText(false);
+}
+
+void dotmatrix_panel::on_playback_time(double)
+{
+    // Lets title-format fields such as %playback_time% stay live. The text is
+    // only replaced when it actually changed, and the scroll position is kept.
+    RefreshText(false);
 }
 
 BOOL dotmatrix_panel::OnEraseBackground(CDCHandle)
 {
-    // The background is painted in OnPaint to avoid flicker.
+    // The whole client area is painted in OnPaint to avoid flicker.
     return TRUE;
+}
+
+void dotmatrix_panel::OnSize(UINT, CSize size)
+{
+    m_renderer.SetSize(size.cx, size.cy);
+    m_lastOffset = -1;
+    UpdateAnimation();
+    Invalidate(FALSE);
 }
 
 void dotmatrix_panel::OnTimer(UINT_PTR timerId)
 {
     if (timerId != kScrollTimerId) return;
 
-    RECT client{};
-    GetClientRect(&client);
-    const int clientWidth = client.right - client.left;
-
-    if (m_forceScroll || m_lastTextWidth > clientWidth) {
-        ++m_scrollOffset;
-        if (m_scrollOffset > m_lastTextWidth + clientWidth) {
-            m_scrollOffset = 0;
-        }
-        Invalidate(FALSE);
-    } else if (m_scrollOffset != 0) {
-        m_scrollOffset = 0;
-        Invalidate(FALSE);
+    const int period = m_renderer.ScrollPeriod(m_settings.forceScroll);
+    if (period <= 0) {
+        UpdateAnimation();
+        return;
     }
+
+    const int offset = ComputeScrollOffset(period);
+    if (offset != m_lastOffset) {
+        m_lastOffset = offset;
+        Invalidate(FALSE);
+        UpdateWindow();
+    }
+}
+
+void dotmatrix_panel::OnDestroy()
+{
+    if (m_timerRunning) {
+        KillTimer(kScrollTimerId);
+        m_timerRunning = false;
+    }
+    SetMsgHandled(FALSE);
 }
 
 void dotmatrix_panel::OnContextMenu(CWindow, CPoint point)
@@ -224,10 +324,12 @@ void dotmatrix_panel::OnContextMenu(CWindow, CPoint point)
 
     AppendMenuW(
         menu,
-        MF_STRING | (m_forceScroll ? MF_CHECKED : 0),
-        1,
+        MF_STRING | (m_settings.forceScroll ? MF_CHECKED : 0),
+        kMenuForceScroll,
         L"Force scrolling"
     );
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kMenuConfigure, L"Configure...");
 
     const int command = TrackPopupMenu(
         menu,
@@ -241,10 +343,13 @@ void dotmatrix_panel::OnContextMenu(CWindow, CPoint point)
 
     DestroyMenu(menu);
 
-    if (command == 1) {
-        m_forceScroll = !m_forceScroll;
-        m_scrollOffset = 0;
-        Invalidate(FALSE);
+    if (command == static_cast<int>(kMenuForceScroll)) {
+        settings_t updated = m_settings;
+        updated.forceScroll = !updated.forceScroll;
+        ApplySettings(updated);
+    } else if (command == static_cast<int>(kMenuConfigure)) {
+        CConfigDialog dialog(*this);
+        dialog.DoModal(m_hWnd);
     }
 }
 
@@ -259,141 +364,18 @@ void dotmatrix_panel::OnPaint(CDCHandle)
     const int height = client.bottom - client.top;
     if (width <= 0 || height <= 0) return;
 
-    const COLORREF background = m_callback->query_std_color(ui_color_background);
-    const COLORREF foreground = m_callback->query_std_color(ui_color_text);
+    COLORREF dot = 0;
+    COLORREF background = 0;
+    ResolveColors(dot, background);
 
-    HBRUSH backgroundBrush = CreateSolidBrush(background);
-    if (backgroundBrush != nullptr) {
-        FillRect(paintDC, &client, backgroundBrush);
-        DeleteObject(backgroundBrush);
-    }
+    m_renderer.SetSize(width, height);
+    m_renderer.SetColors(dot, background);
 
-    if (m_text.empty()) return;
+    const int period = m_renderer.ScrollPeriod(m_settings.forceScroll);
+    const int offset = ComputeScrollOffset(period);
+    m_lastOffset = offset;
 
-    // Render the title-format text to a small top-down 32-bit bitmap.
-    // The bitmap is then sampled into a grid of individually drawn dots.
-    HDC memoryDC = CreateCompatibleDC(paintDC);
-    if (memoryDC == nullptr) return;
-
-    const int fontHeight = std::max(9, std::min(18, height - 4));
-    HFONT font = CreateFontW(
-        -fontHeight, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        ANTIALIASED_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas"
-    );
-
-    if (font == nullptr) {
-        DeleteDC(memoryDC);
-        return;
-    }
-
-    HGDIOBJ oldFont = SelectObject(memoryDC, font);
-
-    SIZE textSize{};
-    GetTextExtentPoint32W(
-        memoryDC,
-        m_text.c_str(),
-        static_cast<int>(m_text.size()),
-        &textSize
-    );
-
-    const int measuredTextWidth = static_cast<int>(textSize.cx);
-    const int bitmapWidth = std::max(
-        1,
-        std::min(kMaximumRenderWidth, measuredTextWidth + 4)
-    );
-    const int bitmapHeight = std::max(1, fontHeight + 4);
-
-    BITMAPINFO bitmapInfo{};
-    bitmapInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bitmapInfo.bmiHeader.biWidth = bitmapWidth;
-    bitmapInfo.bmiHeader.biHeight = -bitmapHeight; // Top-down DIB.
-    bitmapInfo.bmiHeader.biPlanes = 1;
-    bitmapInfo.bmiHeader.biBitCount = 32;
-    bitmapInfo.bmiHeader.biCompression = BI_RGB;
-
-    void* pixelData = nullptr;
-    HBITMAP bitmap = CreateDIBSection(
-        memoryDC,
-        &bitmapInfo,
-        DIB_RGB_COLORS,
-        &pixelData,
-        nullptr,
-        0
-    );
-
-    if (bitmap == nullptr || pixelData == nullptr) {
-        if (bitmap != nullptr) DeleteObject(bitmap);
-        SelectObject(memoryDC, oldFont);
-        DeleteObject(font);
-        DeleteDC(memoryDC);
-        return;
-    }
-
-    HGDIOBJ oldBitmap = SelectObject(memoryDC, bitmap);
-    std::memset(pixelData, 0, static_cast<size_t>(bitmapWidth) * bitmapHeight * 4);
-
-    SetBkMode(memoryDC, TRANSPARENT);
-    SetTextColor(memoryDC, RGB(255, 255, 255));
-
-    const int textY = std::max(0, (bitmapHeight - fontHeight) / 2);
-    TextOutW(
-        memoryDC,
-        1,
-        textY,
-        m_text.c_str(),
-        static_cast<int>(m_text.size())
-    );
-
-    const auto* pixels = static_cast<const unsigned char*>(pixelData);
-    const int textWidth = std::min(bitmapWidth, measuredTextWidth + 2);
-    m_lastTextWidth = textWidth;
-
-    const int scroll = (m_forceScroll || textWidth > width) ? m_scrollOffset : 0;
-    const int verticalDots = std::max(1, bitmapHeight / kDotPitchY);
-    const int verticalUsed = verticalDots * kDotPitchY;
-    const int top = std::max(0, (height - verticalUsed) / 2);
-
-    HBRUSH dotBrush = CreateSolidBrush(foreground);
-    if (dotBrush != nullptr) {
-        HGDIOBJ oldBrush = SelectObject(paintDC, dotBrush);
-
-        for (int destX = 0; destX < width; destX += kDotPitchX) {
-            const int sourceX = scroll + destX;
-            if (sourceX < 0 || sourceX >= textWidth) continue;
-
-            for (int row = 0; row < verticalDots; ++row) {
-                const int sourceY = row * kDotPitchY;
-                if (sourceY >= bitmapHeight) continue;
-
-                const size_t offset =
-                    (static_cast<size_t>(sourceY) * bitmapWidth +
-                     static_cast<size_t>(sourceX)) * 4;
-
-                // GDI's antialiased white glyphs appear as bright RGB pixels.
-                const unsigned int brightness =
-                    static_cast<unsigned int>(pixels[offset]) +
-                    static_cast<unsigned int>(pixels[offset + 1]) +
-                    static_cast<unsigned int>(pixels[offset + 2]);
-
-                if (brightness > 300) {
-                    const int x = destX;
-                    const int y = top + row * kDotPitchY;
-                    RECT dot{ x, y, x + kDotSize, y + kDotSize };
-                    FillRect(paintDC, &dot, dotBrush);
-                }
-            }
-        }
-
-        SelectObject(paintDC, oldBrush);
-        DeleteObject(dotBrush);
-    }
-
-    SelectObject(memoryDC, oldBitmap);
-    SelectObject(memoryDC, oldFont);
-    DeleteObject(bitmap);
-    DeleteObject(font);
-    DeleteDC(memoryDC);
+    m_renderer.Render(paintDC, offset, period);
 }
 
 // Register the element with the foobar2000 Default User Interface.

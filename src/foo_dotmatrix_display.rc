@@ -1,0 +1,74 @@
+#include <windows.h>
+#include "resource.h"
+
+LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
+
+IDD_CONFIG DIALOGEX 0, 0, 336, 334
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "LED Dot Matrix Display - Settings"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Display text", IDC_STATIC, 6, 4, 324, 66
+    LTEXT           "Title format:", IDC_STATIC, 12, 18, 50, 8
+    COMBOBOX        IDC_FORMAT, 66, 16, 258, 90, CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Idle text:", IDC_STATIC, 12, 36, 50, 8
+    EDITTEXT        IDC_IDLE, 66, 34, 258, 12, ES_AUTOHSCROLL
+    LTEXT           "Any foobar2000 title-format fields work, e.g. %artist%, %title%, %album%, %genre%, %date%, %tracknumber%. The idle text is shown while nothing plays.", IDC_STATIC, 12, 50, 312, 18
+
+    GROUPBOX        "Font", IDC_STATIC, 6, 74, 160, 70
+    PUSHBUTTON      "Choose font...", IDC_FONT_BTN, 12, 86, 56, 14, WS_TABSTOP
+    LTEXT           "", IDC_FONT_NAME, 72, 89, 90, 8
+    LTEXT           "Size in dots (0 = auto):", IDC_STATIC, 12, 108, 82, 8
+    EDITTEXT        IDC_FONT_SIZE, 100, 106, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+    AUTOCHECKBOX    "Smooth edges (dim dots)", IDC_SMOOTH, 12, 124, 120, 10, WS_TABSTOP
+
+    GROUPBOX        "Colors", IDC_STATIC, 172, 74, 158, 70
+    AUTOCHECKBOX    "Use foobar2000 theme colors", IDC_USE_THEME, 178, 84, 140, 10, WS_TABSTOP
+    LTEXT           "Dot color:", IDC_STATIC, 178, 100, 50, 8
+    PUSHBUTTON      "", IDC_COLOR_DOT, 232, 98, 28, 12, BS_OWNERDRAW | WS_TABSTOP
+    LTEXT           "Background:", IDC_STATIC, 178, 116, 50, 8
+    PUSHBUTTON      "", IDC_COLOR_BG, 232, 114, 28, 12, BS_OWNERDRAW | WS_TABSTOP
+    AUTOCHECKBOX    "Unlit dots, brightness %:", IDC_SHOW_UNLIT, 178, 130, 100, 10, WS_TABSTOP
+    EDITTEXT        IDC_UNLIT_PCT, 282, 128, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+
+    GROUPBOX        "Dot grid (pixels)", IDC_STATIC, 6, 148, 160, 80
+    LTEXT           "Dot width:", IDC_STATIC, 12, 162, 110, 8
+    EDITTEXT        IDC_DOT_W, 126, 160, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Dot height:", IDC_STATIC, 12, 176, 110, 8
+    EDITTEXT        IDC_DOT_H, 126, 174, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Horizontal distance to next dot:", IDC_STATIC, 12, 190, 110, 8
+    EDITTEXT        IDC_GAP_X, 126, 188, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Vertical distance to next dot:", IDC_STATIC, 12, 204, 110, 8
+    EDITTEXT        IDC_GAP_Y, 126, 202, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Dot shape:", IDC_STATIC, 12, 216, 50, 8
+    COMBOBOX        IDC_SHAPE, 66, 214, 60, 40, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+
+    GROUPBOX        "Panel size", IDC_STATIC, 172, 148, 158, 80
+    LTEXT           "Height in pixels (10-60):", IDC_STATIC, 178, 162, 90, 8
+    EDITTEXT        IDC_PANEL_H, 282, 160, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Width in pixels (0 = fill):", IDC_STATIC, 178, 178, 90, 8
+    EDITTEXT        IDC_PANEL_W, 282, 176, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Text alignment:", IDC_STATIC, 178, 194, 60, 8
+    COMBOBOX        IDC_ALIGN, 242, 192, 70, 40, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "The panel stays this size inside splitters. A width of 0 stretches it to the available space.", IDC_STATIC, 178, 208, 146, 18
+
+    GROUPBOX        "Scrolling", IDC_STATIC, 6, 232, 160, 78
+    LTEXT           "Speed (dots per second):", IDC_STATIC, 12, 246, 100, 8
+    EDITTEXT        IDC_SPEED, 126, 244, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Pause before scrolling (ms):", IDC_STATIC, 12, 262, 110, 8
+    EDITTEXT        IDC_PAUSE, 126, 260, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Gap before the text repeats (dots):", IDC_STATIC, 12, 278, 112, 8
+    EDITTEXT        IDC_SCROLL_GAP, 126, 276, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+    AUTOCHECKBOX    "Force scrolling (even if the text fits)", IDC_FORCE, 12, 294, 148, 10, WS_TABSTOP
+
+    GROUPBOX        "Bloom", IDC_STATIC, 172, 232, 158, 78
+    AUTOCHECKBOX    "Enable bloom (LED glow)", IDC_BLOOM, 178, 246, 140, 10, WS_TABSTOP
+    LTEXT           "Strength (0-100):", IDC_STATIC, 178, 264, 80, 8
+    EDITTEXT        IDC_BLOOM_STRENGTH, 282, 262, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Radius in pixels (1-40):", IDC_STATIC, 178, 280, 90, 8
+    EDITTEXT        IDC_BLOOM_RADIUS, 282, 278, 30, 12, ES_AUTOHSCROLL | ES_NUMBER
+
+    DEFPUSHBUTTON   "OK", IDOK, 168, 316, 50, 14, WS_TABSTOP
+    PUSHBUTTON      "Cancel", IDCANCEL, 222, 316, 50, 14, WS_TABSTOP
+    PUSHBUTTON      "Apply", IDC_APPLY, 276, 316, 50, 14, WS_TABSTOP
+END

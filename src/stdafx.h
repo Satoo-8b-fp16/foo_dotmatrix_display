@@ -8,6 +8,7 @@
 #include <helpers/atl-misc.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <string>

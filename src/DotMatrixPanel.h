@@ -1,6 +1,8 @@
 #pragma once
 
 #include "stdafx.h"
+#include "Settings.h"
+#include "DotRenderer.h"
 
 class dotmatrix_panel :
     public ui_element_instance,
@@ -32,36 +34,49 @@ public:
 
     void notify(const GUID& what, t_size param1, const void* param2, t_size param2Size) override;
 
+    // Used by the settings dialog.
+    const settings_t& GetSettings() const { return m_settings; }
+    void ApplySettings(const settings_t& settings);
+
     BEGIN_MSG_MAP_EX(dotmatrix_panel)
         MSG_WM_PAINT(OnPaint)
         MSG_WM_ERASEBKGND(OnEraseBackground)
+        MSG_WM_SIZE(OnSize)
         MSG_WM_TIMER(OnTimer)
+        MSG_WM_DESTROY(OnDestroy)
         MSG_WM_CONTEXTMENU(OnContextMenu)
     END_MSG_MAP()
 
 private:
-    struct config_t {
-        uint32_t version = 1;
-        uint32_t forceScroll = 0;
-    };
+    void CompileTitleFormat();
+    std::wstring BuildDisplayText() const;
+    void RefreshText(bool resetScroll);
+    void RestartScroll();
+    void UpdateAnimation();
+    int ComputeScrollOffset(int period) const;
+    void ResolveColors(COLORREF& dot, COLORREF& background) const;
 
-    void RefreshFromCurrentTrack();
-    void RefreshFromTrack(metadb_handle_ptr track);
-    void SetDisplayText(const wchar_t* text);
     void OnPaint(CDCHandle dc);
     BOOL OnEraseBackground(CDCHandle dc);
+    void OnSize(UINT type, CSize size);
     void OnTimer(UINT_PTR timerId);
+    void OnDestroy();
     void OnContextMenu(CWindow wnd, CPoint point);
 
     void on_playback_new_track(metadb_handle_ptr track) override;
     void on_playback_stop(play_control::t_stop_reason reason) override;
     void on_playback_edited(metadb_handle_ptr track) override;
     void on_playback_dynamic_info_track(const file_info& info) override;
+    void on_playback_time(double time) override;
 
     const ui_element_instance_callback::ptr m_callback;
     service_ptr_t<titleformat_object> m_titleFormat;
-    std::wstring m_text = L"Nothing playing";
-    bool m_forceScroll = false;
-    int m_scrollOffset = 0;
-    int m_lastTextWidth = 0;
+
+    settings_t m_settings;
+    DotRenderer m_renderer;
+
+    std::wstring m_text;
+    bool m_timerRunning = false;
+    ULONGLONG m_scrollStartTick = 0;
+    int m_lastOffset = -1;
 };
