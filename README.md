@@ -14,7 +14,8 @@ A native foobar2000 Default UI (DUI) panel that displays the currently playing t
 The initial implementation provides:
 
 - Current-track metadata through foobar2000 title formatting: `%artist% - %title%`
-- A real dot grid rendered by sampling a text mask, rather than a text effect
+- A binary, hard-edged glyph mask: each source pixel maps to an on/off dot, with nearest-neighbour scaling only
+- Explicit font sizes target the exact visible glyph height in dot rows
 - Horizontal scrolling for text wider than the panel
 - Optional vertical mode that rotates the completed display image 90 degrees clockwise; the existing renderer and text layout are unchanged
 - A right-click **Force scrolling** toggle, stored in the UI element configuration
