@@ -37,10 +37,9 @@ struct settings_t {
     // 0 = square dots, 1 = round dots.
     int dotShape = 1;
 
-    // ---- Panel -----------------------------------------------------------
-    // Height of the panel (10..60 px). Width 0 means "fill the available space".
-    int panelHeight = 40;
-    int panelWidth = 0;
+    // ---- Display ---------------------------------------------------------
+    // Rotate the completed rendered image 90 degrees clockwise.
+    bool verticalMode = false;
     // Alignment of text that fits without scrolling: 0 left, 1 center, 2 right.
     int alignment = 0;
 
