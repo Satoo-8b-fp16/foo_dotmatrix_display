@@ -134,7 +134,7 @@ std::vector<uint8_t> settings_t::Serialize() const
     w.I32(fontWeight);
     w.Bool(fontItalic);
     w.I32(fontSize);
-    w.Bool(smooth);
+    w.Bool(false); // Reserved legacy smooth-edges field; always disabled.
 
     w.Bool(useTheme);
     w.U32(static_cast<uint32_t>(dotColor));
@@ -191,7 +191,7 @@ bool settings_t::Deserialize(const void* data, size_t size, settings_t& out)
     s.fontWeight = r.I32();
     s.fontItalic = r.Bool();
     s.fontSize = r.I32();
-    s.smooth = r.Bool();
+    (void)r.Bool(); // Consume the legacy smooth-edges field.
 
     s.useTheme = r.Bool();
     s.dotColor = static_cast<COLORREF>(r.U32());
