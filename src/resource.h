@@ -18,8 +18,7 @@
 #define IDC_GAP_X               1014
 #define IDC_GAP_Y               1015
 #define IDC_SHAPE               1016
-#define IDC_PANEL_H             1017
-#define IDC_PANEL_W             1018
+#define IDC_VERTICAL            1017
 #define IDC_ALIGN               1019
 #define IDC_SPEED               1020
 #define IDC_PAUSE               1021
